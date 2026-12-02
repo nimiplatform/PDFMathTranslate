@@ -16,8 +16,12 @@ type RecordData = { id: string; name: string; size: number; state: State; create
 
 async function save(directory: string, data: RecordData) {
   const temp = path.join(directory, randomUUID() + '.tmp');
-  await writeFile(temp, JSON.stringify(data), { flag: 'wx', mode: 0o600 });
-  await rename(temp, path.join(directory, 'document.json'));
+  try {
+    await writeFile(temp, JSON.stringify(data), { flag: 'wx', mode: 0o600 });
+    await rename(temp, path.join(directory, 'document.json'));
+  } finally {
+    await rm(temp, { force: true });
+  }
 }
 
 export async function openWorkspace(services: NimiElectronAppBusinessServices, signal: AbortSignal,
@@ -70,7 +74,7 @@ export async function openWorkspace(services: NimiElectronAppBusinessServices, s
         await save(dir,{ id, ...downloaded, state:'uploading', createdAt:new Date().toISOString() });
         return {id};
       } catch (error) {
-        await rm(source,{force:true});
+        await rm(dir, { recursive: true, force: true });
         throw error;
       }
     }
@@ -80,9 +84,14 @@ export async function openWorkspace(services: NimiElectronAppBusinessServices, s
           typeof size !== 'number' || !Number.isSafeInteger(size) || size <= 0 || size > MAX_BYTES) throw new Error('Choose a PDF or Word document up to 256 MiB');
       const id = randomUUID(), dir = path.join(folder, id);
       await mkdir(dir, { mode: 0o700 });
-      await writeFile(path.join(dir, 'source' + path.extname(name).toLowerCase()), '', { flag: 'wx', mode: 0o600 });
-      await save(dir, { id, name, size, state: 'uploading', createdAt: new Date().toISOString() });
-      return { id };
+      try {
+        await writeFile(path.join(dir, 'source' + path.extname(name).toLowerCase()), '', { flag: 'wx', mode: 0o600 });
+        await save(dir, { id, name, size, state: 'uploading', createdAt: new Date().toISOString() });
+        return { id };
+      } catch (error) {
+        await rm(dir, { recursive: true, force: true });
+        throw error;
+      }
     }
     if (typeof input.id !== 'string' || !UUID.test(input.id)) throw new Error('Invalid document identifier');
     const dir = path.join(folder, input.id);

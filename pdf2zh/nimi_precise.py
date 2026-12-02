@@ -66,6 +66,7 @@ def run_precise(request, calls):
             formular_font_pattern=options.get("formulaFont") or None,
             formular_char_pattern=options.get("formulaCharacters") or None,
             custom_system_prompt=options.get("prompt") or None,
+            skip_clean=options.get("skipSubsetFonts", False),
             use_alternating_pages_dual=True, use_rich_pbar=False,
         )
 
