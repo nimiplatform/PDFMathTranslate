@@ -602,11 +602,12 @@ class TestV2BridgeEndToEnd(unittest.TestCase):
         from pdf2zh.kernel.v2_bridge import request_to_cli_args
         from pdf2zh.kernel.protocol import TranslateRequest
 
-        req = TranslateRequest(files=["/some/dir/test.pdf"])
+        source = Path.cwd() / "some" / "dir" / "test.pdf"
+        req = TranslateRequest(files=[str(source)])
         args = request_to_cli_args(req)
         self.assertIn("--output", args)
         idx = args.index("--output")
-        self.assertEqual(args[idx + 1], "/some/dir")
+        self.assertEqual(Path(args[idx + 1]), source.parent)
 
     def test_output_resolved_to_absolute_path(self):
         from pathlib import Path

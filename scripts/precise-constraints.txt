@@ -1,0 +1,2 @@
+# BabelDOC 0.5 uses BitStream, removed by bitstring 5.
+bitstring>=4.3,<5

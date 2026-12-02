@@ -1,0 +1,34 @@
+@import "@nimiplatform/kit/ui/styles.css";
+@import "@nimiplatform/kit/ui/themes/light.css";
+@import "@nimiplatform/kit/ui/themes/nimi-accent.css";
+@import "tailwindcss";
+@source "../node_modules/@nimiplatform/kit/dist/**/*.{js,mjs}";
+html,body,#root,.frame{height:100%;margin:0}
+.frame{display:flex;min-height:0;flex-direction:column;background:#f4f5f6;color:#192538}
+.papers{overflow:auto;flex:1;width:100%;padding:24px max(20px,calc((100% - 900px)/2)) 84px;font:16px/1.5 system-ui,sans-serif}
+.papers header,.entry{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.papers header{border-bottom:1px solid #cbd2d9;padding-bottom:14px}
+.brand,.papers h1,.papers h2{font-family:Georgia,serif}
+.brand{font-size:22px;color:#163d83}
+.papers h1{font-size:clamp(32px,5vw,48px);margin:28px 0 5px;line-height:1.1}
+.papers h2{font-size:26px;margin:28px 0 12px}
+.card,.entry{background:white;border:1px solid #cbd2d9;border-radius:8px;padding:20px;margin-top:16px}
+.papers label{display:grid;gap:6px;font-size:14px;font-weight:600}
+.papers input,.papers select,.papers textarea,.papers button{font:inherit}
+.papers input,.papers select,.papers textarea{width:100%;border:1px solid #aeb9c6;border-radius:5px;padding:8px;background:white}
+.papers .file input{padding:15px;background:#f5f8fc;border-style:dashed}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin:15px 0}
+.source-choice{display:flex;gap:6px;margin-bottom:15px}
+.source-choice [aria-pressed=true]{background:#e1eafb;border-color:#305fa6}
+.papers .check-option{display:flex;align-items:center;gap:8px;margin:8px 0}
+.check-option input{width:auto}
+.pdf-preview{width:100%;height:55vh;min-height:220px;border:1px solid #ccd6e0}
+.papers summary,.papers button{cursor:pointer}
+.papers summary{margin:12px 0}
+.papers button{background:#fff;color:#163d83;border:1px solid #aeb9c6;border-radius:5px;padding:7px 12px}
+.papers .primary{background:#1749a2;color:#fff;border-color:#1749a2;margin-top:12px;font-weight:650}
+.papers button:disabled{opacity:.5;cursor:default}
+.entry div:first-child{min-width:0;overflow-wrap:anywhere}
+.entry small{display:block;color:#4f6072}
+.error{padding:10px;color:#88221d}
+@media(max-width:650px){.entry{align-items:flex-start;flex-direction:column}.card{padding:15px}}

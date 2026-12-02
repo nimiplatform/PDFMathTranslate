@@ -147,6 +147,7 @@ class TranslateConverter(PDFConverterEx):
         envs: Dict = None,
         prompt: Template = None,
         ignore_cache: bool = False,
+        translator: BaseTranslator | None = None,
     ) -> None:
         super().__init__(rsrcmgr)
         self.vfont = vfont
@@ -158,7 +159,9 @@ class TranslateConverter(PDFConverterEx):
         self.perf = None
         self.translation_pool = None
         self.translation_futures = None
-        self.translator: BaseTranslator = None
+        self.translator = translator
+        if translator is not None:
+            return
         # e.g. "ollama:gemma2:9b" -> ["ollama", "gemma2:9b"]
         param = service.split(":", 1)
         service_name = param[0]
@@ -351,7 +354,6 @@ class TranslateConverter(PDFConverterEx):
         # B. 段落翻译
         log.debug("\n==========[SSTACK]==========\n")
 
-        @retry(wait=wait_fixed(1))
         def worker(s: str):  # 多线程翻译
             if not s.strip() or re.match(r"^\{v\d+\}$", s):  # 空白和公式不翻译
                 return s
@@ -364,6 +366,8 @@ class TranslateConverter(PDFConverterEx):
                 else:
                     log.exception(e, exc_info=False)
                 raise e
+        if self.translator.name != "nimi":
+            worker = retry(wait=wait_fixed(1))(worker)
         if self.perf:
             self.perf.add("paragraph_parse", perf_counter() - started)
             started = perf_counter()

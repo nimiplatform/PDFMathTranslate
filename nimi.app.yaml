@@ -1,0 +1,70 @@
+app_id: io.github.nimiplatform.pdfmathtranslate
+public_slug: pdfmathtranslate
+display_name: PDFMathTranslate
+version: 1.9.12
+profile: standalone
+manifest_role: submitted-input
+app_access:
+  - runtime.consume
+  - integration.provide
+  - integration.consume
+capability_contract_refs:
+  - text.generate
+  - document.layout
+  - document.ocr
+required_standardized_feature_refs: []
+local_development:
+  electron:
+    renderer_origin: http://127.0.0.1:1439
+    host_source_directory: src-electron
+  web:
+    origin: https://127.0.0.1:4439
+    redirect_uri: https://127.0.0.1:4439/
+    client_id: io.github.nimiplatform.pdfmathtranslate.web.dev
+    realm_environment_id: production
+    realm_url: https://realm.nimi.ai
+    official_web_url: https://nimi.ai
+    command: pnpm run dev:web-renderer
+    local:
+      origin: https://127.0.0.1:4439
+      redirect_uri: https://127.0.0.1:4439/
+      client_id: io.github.nimiplatform.pdfmathtranslate.web.dev
+storage_policy:
+  kind: app-owned-os-storage
+  os_storage_disclosure:
+    - path_pattern: '%APPDATA%/PDFMathTranslate Workspace/'
+      purpose: Imported documents, translated and bilingual PDFs and translation cache on Windows
+      expected_size_band: Depends on the number and size of imported documents
+    - path_pattern: '~/Library/Application Support/PDFMathTranslate Workspace/'
+      purpose: Imported documents, translated and bilingual PDFs and translation cache on macOS
+      expected_size_band: Depends on the number and size of imported documents
+metadata:
+  summary: Translate scientific documents and export translated and bilingual PDFs while preserving formulas and figures.
+  icon: assets/app-icon.png
+  release_notes: RELEASE_NOTES.md
+  author: Byaidu and PDFMathTranslate contributors
+  homepage_url: https://github.com/nimiplatform/PDFMathTranslate
+  support_url: https://github.com/nimiplatform/PDFMathTranslate/issues
+safety_profile:
+  intended_audience: general
+  content_descriptors: []
+  ai:
+    direct_interaction: true
+    interaction_notice: absent
+    risk_features: []
+    subject_notice: not-applicable
+    outputs:
+      - modality: text
+        exposure: exportable
+        publication_control: not-applicable
+        in_product_notice: absent
+        export_visible_marking: absent
+        machine_readable_marking: absent
+  data_practices:
+    publisher_direct_external_network: true
+    telemetry: []
+    third_party_account: none
+    user_content_sharing: none
+    commercial_features: []
+    sensitive_data_categories: []
+  high_impact_decision_uses: []

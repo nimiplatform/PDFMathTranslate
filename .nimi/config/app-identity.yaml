@@ -1,0 +1,8 @@
+app_id: io.github.nimiplatform.pdfmathtranslate
+display_name: PDFMathTranslate
+version: 1.9.12
+npm_package_name: pdfmathtranslate
+cargo_package_name: pdfmathtranslate-shell
+native_bundle_identifier: ai.nimi.apps.io.github.nimiplatform.pdfmathtranslate
+package_author: Byaidu and PDFMathTranslate contributors
+identity_role: scaffold-generated-authoring-input

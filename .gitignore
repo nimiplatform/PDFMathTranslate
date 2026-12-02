@@ -178,3 +178,13 @@ cython_debug/
 uv.lock
 *.pdf
 *.docx
+
+# Local Nimi development and builds
+.nimi/local/
+node_modules/
+dist/
+dist-web/
+dist-electron-package/
+
+dist-electron/
+.vite/

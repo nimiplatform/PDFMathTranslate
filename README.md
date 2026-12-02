@@ -1,3 +1,15 @@
+## Nimi development
+
+This fork adapts PDFMathTranslate 1.9.12 from upstream commit `82d4659f0918ec86b624b45e1fb5ed16603b491f`. The precise kernel submodule is pinned to `61a6b68ccecf277bb02eb783c5f0ae4e4ce72b9f`.
+
+Use the Node engine and pnpm version declared in `package.json`. The development workspace currently selects complete Nimi release-candidate tarballs using `pnpm-workspace.yaml`. Run `pnpm install` and use Python 3.11 or 3.12 to run `python scripts/setup-python.py`. This creates the original and precise kernels in separate environments under `.nimi/local/`.
+
+Open the matching development Nimi Home, sign in and enable Developer Mode. Launch the App with `pnpm dev`. For an existing registration, run `pnpm exec nimi-app dev --shell electron --list-registrations` and pass the selected registration to `pnpm dev -- --resume <selector>`. Run the App tests using `pnpm exec nimi-app test`.
+
+The instructions below describe the original upstream Python distribution.
+
+---
+
 <div align="center">
 	<a href="https://go.warp.dev/PDFMathTranslate" target="_blank">
 		<sup>Special thanks to:</sup>

@@ -98,6 +98,8 @@ def translate_patch(
     ultrafast: bool = False,
     perf=None,
     text_items=None,
+    translator=None,
+    recognized_words=None,
     **kwarg: Any,
 ) -> None:
     if ultrafast and not thread:
@@ -118,6 +120,7 @@ def translate_patch(
         envs,
         prompt,
         ignore_cache,
+        translator,
     )
 
     assert device is not None
@@ -190,6 +193,7 @@ def translate_patch(
                         noto,
                         thread,
                         cancellation_event,
+                        words=recognized_words.get(pageno) if recognized_words is not None else None,
                     )
                     continue
                 # kdtree 是不可能 kdtree 的，不如直接渲染成图片，用空间换时间
@@ -389,6 +393,9 @@ def translate_stream(
     ignore_cache: bool = False,
     ultrafast: bool = False,
     perf=None,
+    translator=None,
+    recognize_page=None,
+    font_path=None,
     **kwarg: Any,
 ):
     if ultrafast and not thread:
@@ -409,7 +416,7 @@ def translate_stream(
         perf.step("layout_extract")
     font_list = [("tiro", None)]
 
-    font_path = download_remote_fonts(lang_out.lower())
+    font_path = font_path or download_remote_fonts(lang_out.lower())
     noto_name = NOTO_NAME
     noto = Font(noto_name, font_path)
     font_list.append((noto_name, font_path))
@@ -423,9 +430,20 @@ def translate_stream(
         stream = io.BytesIO()
         doc_en.save(stream)
         doc_zh = Document(stream=stream)
-    ocr_pages = (
-        set() if ultrafast else _ocr_pages(doc_zh, pages, lang_in, cancellation_event)
-    )
+    recognized_words = None
+    if ultrafast:
+        ocr_pages = set()
+    elif recognize_page is None:
+        ocr_pages = _ocr_pages(doc_zh, pages, lang_in, cancellation_event)
+    else:
+        recognized_words = {}
+        for page in doc_zh:
+            if (pages and page.number not in pages) or page.get_text().strip() or not page.get_image_info():
+                continue
+            words = recognize_page(page, lang_in)
+            if words:
+                recognized_words[page.number] = words
+        ocr_pages = set(recognized_words)
     page_count = doc_zh.page_count
     if perf:
         perf.step("document_open")

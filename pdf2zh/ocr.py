@@ -10,7 +10,7 @@ from pymupdf import Archive, Document, Rect, TEXTFLAGS_DICT, TEXT_PRESERVE_IMAGE
 from tenacity import retry, wait_fixed
 
 
-def ocr_paragraphs(page, detection):
+def ocr_paragraphs(page, detection, words=None):
     """Group OCR words by layout region, then join lines in reading order."""
     regions = [
         (Rect(*box.xyxy), detection.names[int(box.cls)], box.conf)
@@ -26,7 +26,7 @@ def ocr_paragraphs(page, detection):
     }
     groups = defaultdict(list)
     protected = {"figure", "table", "isolate_formula", "formula_caption"}
-    for word in page.get_text("words"):
+    for word in page.get_text("words") if words is None else words:
         rect = Rect(word[:4]) * page.rotation_matrix
         if rect.is_empty or not word[4].strip():
             continue
@@ -106,18 +106,19 @@ def ocr_paragraphs(page, detection):
 
 
 def translate_ocr_page(
-    page, detection, translator, font, thread, cancellation_event=None
+    page, detection, translator, font, thread, cancellation_event=None, *, words=None
 ):
-    paragraphs = ocr_paragraphs(page, detection)
+    paragraphs = ocr_paragraphs(page, detection, words)
     if not paragraphs:
         return
 
-    @retry(wait=wait_fixed(1))
     def translate(paragraph):
         if cancellation_event and cancellation_event.is_set():
             raise asyncio.CancelledError("task cancelled")
         return translator.translate(paragraph[1])
 
+    if getattr(translator, "name", None) != "nimi":
+        translate = retry(wait=wait_fixed(1))(translate)
     with ThreadPoolExecutor(max_workers=max(1, thread)) as executor:
         translations = list(executor.map(translate, paragraphs))
     if not any(text.strip() for text in translations):
