@@ -11,13 +11,14 @@
     "node": ">=24.22.3 <25.0.0"
   },
   "dependencies": {
-    "@nimiplatform/sdk": "^0.24.0-rc.16.document.4",
-    "@nimiplatform/kit": "^0.24.0-rc.29.document.2",
+    "@nimiplatform/sdk": "^0.24.0-rc.20",
+    "@nimiplatform/app-shell": "^0.24.0-rc.32",
+    "@nimiplatform/kit": "^0.24.0-rc.32",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@nimiplatform/app-tools": "^0.16.0-rc.32.document.4",
+    "@nimiplatform/app-tools": "^0.16.0-rc.37",
     "@nimiplatform/nimi-coding": "0.7.1",
     "@electron/packager": "^20.3.0",
     "@tailwindcss/vite": "^4.3.5",
@@ -43,7 +44,7 @@
     "sync": "nimi-app sync",
     "check": "nimi-app check",
     "test": "nimi-app test",
-    "test:app": "node scripts/test-python.mjs",
+    "test:app": "node --test test/document-provider-contract.test.mjs && node scripts/test-python.mjs",
     "app:build": "nimi-app build",
     "pack": "nimi-app pack",
     "typecheck": "tsc --noEmit",
@@ -53,6 +54,7 @@
     "postinstall": "install-electron --no",
     "dev:web": "nimi-app dev --platform web",
     "dev:web-renderer": "vite --config vite.web.config.ts",
+    "build:web": "tsc --noEmit && vite build --config vite.web.config.ts --mode web",
     "build:web:release": "tsc --noEmit && vite build --config vite.web.config.ts --mode web-release"
   }
 }
