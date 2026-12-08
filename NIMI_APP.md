@@ -1,12 +1,16 @@
 # PDFMathTranslate
 
-Translate a scientific paper on your PC and keep its formulas, figures and page layout. The translated PDF contains the translated pages. The bilingual PDF alternates the original and translated pages so you can check the wording against the source.
+Translate a scientific paper on your PC or from a connected browser and keep its formulas, figures and page layout. The translated PDF contains the translated pages. The bilingual PDF alternates the original and translated pages so you can check the wording against the source.
 
 ## Translate your first paper
 
 Open **Models** and select a text generation model in Nimi. Choose a PDF, select its original and target languages, and click **Translate document**. Leave **Pages** blank for the whole paper or enter a range such as `1, 3-5`. Open **Translation settings** to use the embedded text in a digital PDF. Scanned pages need document layout analysis and OCR configured in Models. Word imports require LibreOffice on the processing PC.
 
 The document list shows progress. When a translation finishes, choose **Translated PDF** or **Bilingual PDF** to save a copy. Check technical terminology and formulas against the original before quoting a translation.
+
+## Use a browser
+
+Keep PDFMathTranslate open on the PC that processes your papers. Sign in with the same Nimi account in your browser. In Nimi Home, allow the browser App to import, translate and download documents through PDFMathTranslate on this PC. Use **Refresh list** after granting access. Browser documents are filed separately from documents imported directly on the PC.
 
 ## Files and privacy
 

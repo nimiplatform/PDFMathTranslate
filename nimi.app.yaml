@@ -1,18 +1,40 @@
+schema_version: 2
 app_id: io.github.nimiplatform.pdfmathtranslate
 public_slug: pdfmathtranslate
-display_name: PDFMathTranslate
-version: 1.9.12
 profile: standalone
 manifest_role: submitted-input
+carriers:
+  - native
+  - web
+surface_tone: auto
+access_mode: auth-required
+locales:
+  en:
+    display_name: PDFMathTranslate
+    summary: Translate selected pages or an entire scientific paper on your PC. Save the translated PDF or compare each original page with its translation in a bilingual edition.
+  zh:
+    display_name: PDFMathTranslate 论文翻译
+    summary: 在电脑上翻译整篇科研论文或指定页码，保存单语译文，或用双语 PDF 逐页对照原文。
 app_access:
   - runtime.consume
   - integration.provide
   - integration.consume
-capability_contract_refs:
-  - text.generate
-  - document.layout
-  - document.ocr
-required_standardized_feature_refs: []
+ai_slots:
+  - slot_id: main
+    capability_contract: text.generate
+    label: Translation Model
+    description: Primary text generation model for translating paper paragraphs while preserving formulas.
+    required: true
+  - slot_id: layout
+    capability_contract: document.layout
+    label: Document Layout
+    description: Optional document layout analysis model for detecting regions on scanned pages.
+    required: false
+  - slot_id: ocr
+    capability_contract: document.ocr
+    label: Document OCR
+    description: Optional OCR model for recognizing scanned text on PDF pages.
+    required: false
 local_development:
   electron:
     renderer_origin: http://127.0.0.1:1439
@@ -38,13 +60,83 @@ storage_policy:
     - path_pattern: '~/Library/Application Support/PDFMathTranslate Workspace/'
       purpose: Imported documents, translated and bilingual PDFs and translation cache on macOS
       expected_size_band: Depends on the number and size of imported documents
+build:
+  output_dir: dist-web
+  build_command: pnpm run build:web:release
+  test_command: pnpm run test:app
+  targets:
+    windows-x86_64:
+      payload_path: dist-electron-package/pdfmathtranslate-shell-win32-x64
+      runtime_entry: payload/pdfmathtranslate-shell.exe
+      build_command: pnpm run build:electron:production
+    macos-aarch64:
+      payload_path: dist-electron-package/pdfmathtranslate-shell-darwin-arm64
+      runtime_entry: payload/pdfmathtranslate-shell.app/Contents/MacOS/pdfmathtranslate-shell
+      build_command: pnpm run build:electron:production
 metadata:
-  summary: Translate scientific documents and export translated and bilingual PDFs while preserving formulas and figures.
   icon: assets/app-icon.png
   release_notes: RELEASE_NOTES.md
   author: Byaidu and PDFMathTranslate contributors
   homepage_url: https://github.com/nimiplatform/PDFMathTranslate
   support_url: https://github.com/nimiplatform/PDFMathTranslate/issues
+  storefront:
+    schema_version: 2
+    default_locale: en
+    primary_genre: research-learning
+    secondary_genres: []
+    tag_ids: [translation, research, text]
+    brand:
+      accent_color: '#214C81'
+      surface_tone: dark
+    locales:
+      en:
+        tagline: Read papers in translation with their formulas in place.
+        highlights:
+          - id: pages
+            title: Choose the pages to translate
+            description: Select the languages and a page range. Use embedded text for a digital PDF or configure layout analysis and OCR for scans.
+            showcase_id: workspace
+          - id: compare
+            title: Check the translation against the source
+            description: The bilingual PDF alternates source and translated pages so that you can compare formulas, figures and terminology.
+            showcase_id: bilingual
+      zh:
+        tagline: 用熟悉的语言读论文，保留原文的公式和图表。
+        introduction_file: NIMI_APP.zh.md
+        highlights:
+          - id: pages
+            title: 只翻译需要的页码
+            description: 选择语言和页码范围。数字 PDF 可以直接使用已有文字，扫描件需配置版面分析和文字识别模型。
+            showcase_id: workspace
+          - id: compare
+            title: 对照原文核查术语
+            description: 双语 PDF 交错排列原文页与译文页，方便核对公式、图表和专业术语。
+            showcase_id: bilingual
+    media:
+      capsule_wide:
+        default: assets/storefront/capsule.webp
+        alt: {en: 'PDFMathTranslate with overlapping English and Chinese science pages.', zh: 'PDFMathTranslate 标志与交叠的中英文科学文稿。'}
+      hero_banner:
+        default: assets/storefront/hero.webp
+        focal_point: {x: 0.72, y: 0.50}
+        alt: {en: 'Two translated paper pages on a navy drafting grid.', zh: '蓝色制图网格上的英文原文与中文译文。'}
+      showcase:
+        - id: workspace
+          kind: poster
+          default: assets/storefront/workspace.webp
+          title: {en: 'Translate a paper', zh: '翻译一篇论文'}
+          caption: {en: 'The browser workspace shows the completed motion note and both PDF export options.', zh: '浏览器工作区显示已完成的运动学短文，以及单语和双语导出按钮。'}
+          alt: {en: 'PDFMathTranslate in the browser with the completed example in the document list.', zh: 'PDFMathTranslate 网页工作区，文档列表里有已完成的示例。'}
+          target_carrier: hosted-web
+          is_fictional_sample: true
+        - id: bilingual
+          kind: poster
+          default: assets/storefront/bilingual.webp
+          title: {en: 'Compare source and translation', zh: '逐页对读'}
+          caption: {en: 'The two exported pages from the example keep the same velocity equation and figure line.', zh: '示例导出的中英文页面保留了相同的速度公式和图线。'}
+          alt: {en: 'English and Simplified Chinese pages of a motion note with its velocity formula.', zh: '运动学短文的英文页与简体中文页，都有原文中的速度公式。'}
+          target_carrier: all
+          is_fictional_sample: true
 safety_profile:
   intended_audience: general
   content_descriptors: []
