@@ -1,25 +1,109 @@
+import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { NimiThemeProvider, TooltipProvider } from '@nimiplatform/kit/ui';
-import { NimiAppChrome } from '@nimiplatform/kit/ui/app-chrome';
-import { NimiAppSessionProvider, NimiAppAccessGate, NimiConnectionDock, type NimiAppSession } from '@nimiplatform/kit/auth/app';
+import {
+  waitForNimiShell,
+  type NimiAppScope,
+  type NimiShellElement,
+} from '@nimiplatform/app-shell';
 import { Documents, type DocumentCall } from './documents.js';
-import identity from '../package.json';
 import './styles.css';
 
-export function mountDocuments(session: NimiAppSession, call: DocumentCall, web = false) {
-  const root = createRoot(document.getElementById('root')!);
-  const language = navigator.language.startsWith('zh') ? 'zh' : 'en';
-  root.render(<NimiThemeProvider accentPack="nimi-accent"><TooltipProvider><NimiAppSessionProvider session={session}>
+function AppFrame({ call, web, language }: { call: DocumentCall; web: boolean; language: 'zh' | 'en' }) {
+  const [shell, setShell] = useState<NimiShellElement | null>(null);
+  const [scope, setScope] = useState<NimiAppScope | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
+  const [viewKey, setViewKey] = useState('signed-out-0');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let cleanup: (() => void) | null = null;
+    let resetSeq = 0;
+
+    void waitForNimiShell({ signal: controller.signal })
+      .then((element) => {
+        if (controller.signal.aborted) return;
+        setShell(element);
+        const sync = (nextScope: NimiAppScope | null, nextViewKey?: string | null) => {
+          const snapshot = element.snapshot;
+          const revoked = Boolean(snapshot?.pendingRevocation);
+          const webViewKey = snapshot?.webView?.viewKey ?? null;
+          const isActive = !revoked && (Boolean(nextScope) || Boolean(webViewKey));
+          // Prefer stable snapshot.webView.viewKey over connection-level scope.viewKey so transient
+          // same-account disconnects & reconnects never remount <Documents> or drop selected files.
+          const resolved = webViewKey || nextViewKey || nextScope?.viewKey || '';
+          setScope(isActive ? nextScope : null);
+          setSignedIn(isActive);
+          if (!isActive) {
+            setViewKey((prev) => (prev.startsWith('signed-out-') ? prev : `signed-out-${++resetSeq}`));
+            return;
+          }
+          setViewKey((prev) => resolved || (prev.startsWith('signed-out-') ? `active-${++resetSeq}` : prev));
+        };
+        const handleRevoked = () => {
+          setScope(null);
+          setSignedIn(false);
+          setViewKey((prev) => (prev.startsWith('signed-out-') ? prev : `signed-out-${++resetSeq}`));
+        };
+        sync(element.scope, element.snapshot?.webView?.viewKey ?? element.scope?.viewKey);
+        const onScopeChange = (event: CustomEvent<{ readonly scope: NimiAppScope | null; readonly viewKey: string | null }>) => {
+          const nextScope = event.detail ? event.detail.scope : element.scope;
+          const nextViewKey = element.snapshot?.webView?.viewKey ?? (event.detail ? event.detail.viewKey : element.scope?.viewKey);
+          sync(nextScope, nextViewKey);
+        };
+        const onStateChange = () => {
+          sync(element.scope, element.snapshot?.webView?.viewKey ?? element.scope?.viewKey);
+        };
+        element.addEventListener('nimi:scope-change', onScopeChange);
+        element.addEventListener('nimi:state-change', onStateChange);
+        element.addEventListener('nimi:revoked', handleRevoked);
+        cleanup = () => {
+          element.removeEventListener('nimi:scope-change', onScopeChange);
+          element.removeEventListener('nimi:state-change', onStateChange);
+          element.removeEventListener('nimi:revoked', handleRevoked);
+        };
+      })
+      .catch(() => undefined);
+
+    return () => {
+      controller.abort();
+      cleanup?.();
+    };
+  }, []);
+
+  return (
     <div className="frame">
-      {!web && <NimiAppChrome metadata={{ name: 'PDFMathTranslate', version: identity.version, license: identity.license }} locale={language} />}
-      {web ? <NimiAppAccessGate title="PDFMathTranslate" language={language} retainWebView webApp={{}}>
-        {view => <Documents key={view.viewKey} scope={view.scope} call={call} language={language} />}
-      </NimiAppAccessGate> : <NimiAppAccessGate title="PDFMathTranslate" language={language}>
-        {scope => <Documents native key={scope.viewKey} scope={scope} call={call} language={language} />}
-      </NimiAppAccessGate>}
-      {web && <NimiConnectionDock language={language} />}
+      {signedIn ? (
+        <Documents
+          key={viewKey}
+          native={!web}
+          scope={scope}
+          shell={shell}
+          call={call}
+          language={language}
+        />
+      ) : (
+        <main className="papers">
+          <header>
+            <p className="brand">
+              <img src={new URL('../assets/app-icon.png', import.meta.url).href} alt="" />
+              PDFMathTranslate
+            </p>
+            <div className="paper-controls">
+              <nimi-status-pill variant="pill" align="end" />
+            </div>
+          </header>
+        </main>
+      )}
     </div>
-  </NimiAppSessionProvider></TooltipProvider></NimiThemeProvider>);
-  void session.start();
-  return () => { session.dispose(); root.unmount(); };
+  );
+}
+
+export function mountDocuments(call: DocumentCall, web = false) {
+  const root = createRoot(document.getElementById('root')!);
+  const language: 'zh' | 'en' = navigator.language.startsWith('zh') ? 'zh' : 'en';
+  document.documentElement.lang = language;
+  root.render(<AppFrame call={call} web={web} language={language} />);
+  return () => {
+    root.unmount();
+  };
 }

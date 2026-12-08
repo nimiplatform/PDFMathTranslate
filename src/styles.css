@@ -1,34 +1,69 @@
-@import "@nimiplatform/kit/ui/styles.css";
-@import "@nimiplatform/kit/ui/themes/light.css";
-@import "@nimiplatform/kit/ui/themes/nimi-accent.css";
-@import "tailwindcss";
-@source "../node_modules/@nimiplatform/kit/dist/**/*.{js,mjs}";
-html,body,#root,.frame{height:100%;margin:0}
-.frame{display:flex;min-height:0;flex-direction:column;background:#f4f5f6;color:#192538}
-.papers{overflow:auto;flex:1;width:100%;padding:24px max(20px,calc((100% - 900px)/2)) 84px;font:16px/1.5 system-ui,sans-serif}
-.papers header,.entry{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.papers header{border-bottom:1px solid #cbd2d9;padding-bottom:14px}
-.brand,.papers h1,.papers h2{font-family:Georgia,serif}
-.brand{font-size:22px;color:#163d83}
-.papers h1{font-size:clamp(32px,5vw,48px);margin:28px 0 5px;line-height:1.1}
-.papers h2{font-size:26px;margin:28px 0 12px}
-.card,.entry{background:white;border:1px solid #cbd2d9;border-radius:8px;padding:20px;margin-top:16px}
-.papers label{display:grid;gap:6px;font-size:14px;font-weight:600}
-.papers input,.papers select,.papers textarea,.papers button{font:inherit}
-.papers input,.papers select,.papers textarea{width:100%;border:1px solid #aeb9c6;border-radius:5px;padding:8px;background:white}
-.papers .file input{padding:15px;background:#f5f8fc;border-style:dashed}
-.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin:15px 0}
-.source-choice{display:flex;gap:6px;margin-bottom:15px}
-.source-choice [aria-pressed=true]{background:#e1eafb;border-color:#305fa6}
-.papers .check-option{display:flex;align-items:center;gap:8px;margin:8px 0}
-.check-option input{width:auto}
-.pdf-preview{width:100%;height:55vh;min-height:220px;border:1px solid #ccd6e0}
-.papers summary,.papers button{cursor:pointer}
-.papers summary{margin:12px 0}
-.papers button{background:#fff;color:#163d83;border:1px solid #aeb9c6;border-radius:5px;padding:7px 12px}
-.papers .primary{background:#1749a2;color:#fff;border-color:#1749a2;margin-top:12px;font-weight:650}
-.papers button:disabled{opacity:.5;cursor:default}
-.entry div:first-child{min-width:0;overflow-wrap:anywhere}
-.entry small{display:block;color:#4f6072}
-.error{padding:10px;color:#88221d}
-@media(max-width:650px){.entry{align-items:flex-start;flex-direction:column}.card{padding:15px}}
+:root {
+  color-scheme: light dark;
+  --pdf-canvas: #f8fafc;
+  --pdf-panel: #ffffff;
+  --pdf-fg: #0f172a;
+  --pdf-fg-muted: #475569;
+  --pdf-border: #cbd5e1;
+  --pdf-border-strong: #94a3b8;
+  --pdf-border-subtle: #e2e8f0;
+  --pdf-danger: #b91c1c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --pdf-canvas: #0f141b;
+    --pdf-panel: #161d27;
+    --pdf-fg: #f1f5f9;
+    --pdf-fg-muted: #94a3b8;
+    --pdf-border: #2a3441;
+    --pdf-border-strong: #415066;
+    --pdf-border-subtle: #1f2833;
+    --pdf-danger: #f87171;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root, .frame { height: 100%; margin: 0; }
+.frame { display: flex; min-height: 0; flex-direction: column; background: var(--pdf-canvas); color: var(--pdf-fg); }
+.papers { flex: 1; overflow: auto; width: 100%; padding: 20px max(24px, calc((100% - 1050px) / 2)) 70px; font: 15px/1.5 system-ui, sans-serif; }
+.papers header, .paper-controls, .entry, .library-heading, .entry-actions, .model-slot-row { display: flex; align-items: center; gap: 12px; }
+.papers header, .entry, .library-heading { justify-content: space-between; }
+.papers header { padding-bottom: 16px; border-bottom: 1px solid var(--pdf-border); flex-wrap: wrap; }
+.paper-controls, .entry-actions, .model-slot-row { flex-wrap: wrap; gap: 8px; }
+.model-slot-row { margin: 8px 0 4px; }
+.brand, .papers h1, .papers h2 { font-family: Georgia, 'Noto Serif', serif; }
+.brand { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 21px; font-weight: 700; color: var(--pdf-fg); }
+.brand img { width: 34px; height: 34px; border-radius: 9px; }
+.papers h1 { margin: 24px 0 5px; font-size: clamp(32px, 4.5vw, 50px); line-height: 1.1; letter-spacing: -0.035em; }
+.papers h2 { font-size: 24px; line-height: 1.25; font-weight: 600; margin: 0; }
+.papers > p { color: var(--pdf-fg-muted); }
+.card, .entry { background: var(--pdf-panel); border: 1px solid var(--pdf-border); border-radius: 12px; padding: 18px 22px; margin-top: 12px; }
+.library-heading { margin-top: 24px; }
+.card label { display: grid; gap: 5px; font-size: 14px; font-weight: 600; }
+.card :is(input, select, textarea) { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--pdf-border-strong); border-radius: 6px; background: var(--pdf-canvas); color: var(--pdf-fg); font: inherit; }
+.card .file input { border-style: dashed; padding: 12px; background: var(--pdf-canvas); }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 14px; margin: 14px 0; }
+.source-choice { display: flex; gap: 5px; margin-bottom: 14px; }
+.source-choice [aria-pressed=true] { box-shadow: inset 0 -2px 0 currentColor; }
+.card .check-option { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.card .check-option input { width: auto; }
+.pdf-preview { width: 100%; height: 42vh; min-height: 220px; border: 1px solid var(--pdf-border-subtle); }
+.papers summary, .papers button { cursor: pointer; }
+.papers summary { margin: 10px 0; font-weight: 550; }
+.papers :is(.card, .entry, .error) button, .doc-button { border: 1px solid var(--pdf-border-strong); border-radius: 7px; padding: 7px 12px; background: var(--pdf-panel); color: var(--pdf-fg); font: inherit; }
+.papers .card button.primary { background: #214c81; color: #ffffff; border-color: #214c81; margin-top: 8px; font-weight: 650; }
+.papers :is(button, input, select, summary, textarea):focus-visible { outline: 2px solid #548dd4; outline-offset: 2px; }
+.papers button:disabled { opacity: 0.52; cursor: default; }
+.entry div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.entry small { display: block; color: var(--pdf-fg-muted); }
+.error { margin-top: 12px; color: var(--pdf-danger); }
+.error button { margin-inline-start: 6px; }
+@media (max-width: 700px) {
+  .papers { padding: 16px 16px 55px; }
+  .entry { align-items: flex-start; flex-direction: column; }
+  .card { padding: 16px; }
+  .brand { font-size: 17px; }
+  .paper-controls { justify-content: flex-end; }
+  .brand img { width: 26px; height: 26px; }
+}
