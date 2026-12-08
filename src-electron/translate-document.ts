@@ -14,7 +14,7 @@ const languages: Record<string, string> = {
 };
 
 async function translationIdentity(services: Services) {
-  const snapshot = await services.aiConfig.get();
+  const snapshot = await services.aiConfig.get({ slotId: 'main' });
   const text = snapshot.effectiveSelections.find(item => item.capabilityContract === 'text.generate');
   if (text?.state !== 'ready' || !text.resource) return undefined;
   return createHash('sha256').update(JSON.stringify([snapshot.revision, text.localLoadoutRevision, text.resource])).digest('hex');
@@ -25,7 +25,7 @@ async function answer(services: Services, signal: AbortSignal, request: Record<s
     if (typeof request.prompt !== 'string' || !request.prompt.trim()) throw new Error('Invalid translation prompt');
     const { output } = await services.ai.scenario.execute({
       type: 'text-generate', messages: [{ role: 'user', text: request.prompt }],
-    }, { signal });
+    }, { signal, selection: { slotId: 'main' } });
     if (output.type !== 'text-generate' || output.finishReason !== 'stop') throw new Error('Translation stopped before the paragraph was complete');
     const text = output.items.filter(item => item.type === 'text').map(item => item.text).join('');
     if (!text.trim()) throw new Error('Translation returned an empty paragraph');
@@ -40,9 +40,12 @@ async function answer(services: Services, signal: AbortSignal, request: Record<s
   const isLayout = request.operation === 'page.layout';
   const language = request.language;
   if (!isLayout && typeof language !== 'string') throw new Error('Missing OCR language');
-  const submitted = await services.ai.scenarioJobs.submit(isLayout
-    ? { type: 'document-layout', imageArtifactId: artifactId }
-    : { type: 'document-ocr', imageArtifactId: artifactId, languages: [languages[String(language)] ?? String(language)] });
+  const submitted = await services.ai.scenarioJobs.submit(
+    isLayout
+      ? { type: 'document-layout', imageArtifactId: artifactId }
+      : { type: 'document-ocr', imageArtifactId: artifactId, languages: [languages[String(language)] ?? String(language)] },
+    { selection: { slotId: isLayout ? 'layout' : 'ocr' } },
+  );
   const id = submitted.job.jobId;
   try {
     for (;;) {

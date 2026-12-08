@@ -1,10 +1,11 @@
 import path from 'node:path';
-import { openWorkspace, type Workspace } from './document-workspace.js';
+import { openWorkspace, type RunningDocument, type Workspace } from './document-workspace.js';
 import { operations, serveDocuments } from './document-provider.js';
 import { existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { app, BrowserWindow, ipcMain, Menu, protocol, session, webContents } from 'electron';
 import { configureNimiElectronAppHostProfile } from '@nimiplatform/kit/shell/electron/host-profile';
+import type { RegisteredNimiElectronAppBridge } from '@nimiplatform/kit/shell/electron/main';
 
 declare const __NIMI_ELECTRON_PRODUCTION__: boolean;
 
@@ -22,7 +23,6 @@ try {
 
 const {
   createNimiElectronAppChromeHost,
-  createNimiElectronAppChromeWindowOptions,
   isAllowedElectronRendererUrl,
   registerNimiElectronAppAssetProtocolScheme,
   registerNimiElectronAppBridge,
@@ -42,8 +42,17 @@ const productionRendererUrl = pathToFileURL(path.join(appRoot, 'dist', 'index.ht
 const developmentRendererUrl = readDevelopmentRendererUrl();
 const rendererUrl = developmentRendererUrl || productionRendererUrl;
 const allowedRendererUrls = [rendererUrl];
+const QUIT_CLEANUP_TIMEOUT_MS = 3000;
+const runningDocuments = new Map<string, RunningDocument>();
+const documentWrites = new Set<string>();
+let bridge: RegisteredNimiElectronAppBridge | undefined;
+let sessionWork: AbortController | undefined;
+let workspace: Promise<Workspace> | undefined;
+let providerServing: Promise<void> | undefined;
 let resettingRenderer = false;
 let quitting = false;
+let quitCleanupStarted = false;
+let quitCleanupDone = false;
 
 app.setName("PDFMathTranslate");
 if (process.platform === 'win32') {
@@ -51,6 +60,7 @@ if (process.platform === 'win32') {
 }
 const chromeHost = createNimiElectronAppChromeHost({
   metadata: { name: "PDFMathTranslate", version: "1.9.12" },
+  titleBarStyle: 'native',
   allowedRendererUrls, app,
   appCommands: [{ id: 'app.nimi-account', menu: 'file', labels: { en: 'Nimi account', zh: 'Nimi 账号' } }],
   menu: { buildFromTemplate: template => Menu.buildFromTemplate(template as Electron.MenuItemConstructorOptions[]), setApplicationMenu: menu => Menu.setApplicationMenu(menu as Electron.Menu | null) },
@@ -59,11 +69,8 @@ registerNimiElectronAppAssetProtocolScheme(protocol);
 
 void app.whenReady().then(async () => {
   if (process.platform === 'darwin' && !IS_PRODUCTION_BUNDLE && windowIcon) app.dock?.setIcon(windowIcon);
-  const runningDocuments = new Map<string, AbortController>();
-  const documentWrites = new Set<string>();
-  let sessionWork: AbortController | undefined;
-  let workspace: Promise<Workspace> | undefined;
-  registerNimiElectronAppBridge({
+  if (quitting) return;
+  bridge = registerNimiElectronAppBridge({
     chromeHost,
     appId: APP_ID,
     allowedRendererUrls,
@@ -74,16 +81,20 @@ void app.whenReady().then(async () => {
       return (await workspace)('desktop', name, payload);
     }])),
     onSessionReady: services => {
+      if (quitting) return;
       sessionWork?.abort();
       sessionWork = new AbortController();
       const signal = sessionWork.signal;
       workspace = openWorkspace(services, signal, path.join(app.getPath('appData'), 'PDFMathTranslate Workspace'), appRoot, app.isPackaged, runningDocuments, documentWrites);
-      void workspace.then(run => serveDocuments(services.integration, signal, run)).catch(error => {
+      providerServing = workspace.then(run => serveDocuments(services.integration, signal, run)).catch(error => {
         if (!signal.aborted) process.stderr.write('Document integration unavailable: ' + String(error) + '\n');
       });
     },
     onSessionInvalidated: () => {
-      sessionWork?.abort(); workspace = undefined; resetAccountScopedRenderer();
+      sessionWork?.abort();
+      for (const entry of runningDocuments.values()) entry.controller.abort();
+      workspace = undefined;
+      resetAccountScopedRenderer();
     },
   });
   await createMainWindow();
@@ -95,7 +106,47 @@ void app.whenReady().then(async () => {
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin' && !resettingRenderer && BrowserWindow.getAllWindows().length === 0) app.quit();
 });
-app.on('before-quit', () => { quitting = true; });
+app.on('before-quit', (event) => {
+  if (quitCleanupDone) return;
+  event.preventDefault();
+  quitting = true;
+  if (quitCleanupStarted) return;
+  quitCleanupStarted = true;
+  void (async () => {
+    try {
+      sessionWork?.abort();
+      sessionWork = undefined;
+      workspace = undefined;
+      const pending: Promise<unknown>[] = [];
+      for (const entry of runningDocuments.values()) {
+        entry.controller.abort();
+        if (entry.done) pending.push(entry.done);
+      }
+      if (providerServing) {
+        pending.push(providerServing);
+        providerServing = undefined;
+      }
+      const activeBridge = bridge;
+      bridge = undefined;
+      activeBridge?.unregister();
+      if (pending.length > 0) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+          Promise.allSettled(pending),
+          new Promise<void>(resolve => {
+            timer = setTimeout(resolve, QUIT_CLEANUP_TIMEOUT_MS);
+            timer.unref?.();
+          }),
+        ]).finally(() => {
+          if (timer !== undefined) clearTimeout(timer);
+        });
+      }
+    } finally {
+      quitCleanupDone = true;
+      app.quit();
+    }
+  })();
+});
 
 // A revoked/account-changed scope must not leave renderer timers or queued
 // promises alive to use the rebound Host. This does not run on normal renewal.
@@ -113,7 +164,6 @@ function resetAccountScopedRenderer(): void {
 
 async function createMainWindow(): Promise<void> {
   const window = new BrowserWindow({
-    ...createNimiElectronAppChromeWindowOptions(),
     width: 1180,
     height: 780,
     minWidth: 360,

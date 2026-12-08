@@ -24,9 +24,11 @@ async function save(directory: string, data: RecordData) {
   }
 }
 
+export type RunningDocument = { readonly controller: AbortController; done?: Promise<void> };
+
 export async function openWorkspace(services: NimiElectronAppBusinessServices, signal: AbortSignal,
   dataRoot: string, projectRoot: string, packaged: boolean,
-  running: Map<string, AbortController>, busy: Set<string>) {
+  running: Map<string, RunningDocument>, busy: Set<string>) {
   let ref = await services.storage.readJson('documents/workspace.json').then(r => r.value).catch(error => {
     if (['not-found','NOT_FOUND'].includes(asNimiError(error).reasonCode)) return null;
     throw error;
@@ -40,7 +42,7 @@ export async function openWorkspace(services: NimiElectronAppBusinessServices, s
   if (typeof workspaceId !== 'string' || !UUID.test(workspaceId)) throw new Error('Invalid workspace reference');
   const root = path.join(dataRoot, workspaceId);
   await mkdir(root, { recursive: true, mode: 0o700 });
-  const stop = () => { for (const c of running.values()) c.abort(); };
+  const stop = () => { for (const entry of running.values()) entry.controller.abort(); };
   signal.addEventListener('abort', stop, { once: true });
 
   return async (owner: string, operation: string, input: Record<string, unknown>) => {
@@ -113,14 +115,15 @@ export async function openWorkspace(services: NimiElectronAppBusinessServices, s
           return { size: size + written };
         } finally { await file.close(); }
       }
-      if (operation === 'document.translate') {
+      if (operation === 'document.translate' || operation === 'document.translate-precise') {
         if (running.has(dir) || doc.state === 'completed' || (await stat(source)).size !== doc.size) throw new Error('Document is incomplete or already translated');
         const options = readOptions(input.options), controller = new AbortController();
         const jobSignal = AbortSignal.any([controller.signal, signal]);
-        running.set(dir, controller);
+        const entry: RunningDocument = { controller };
+        running.set(dir, entry);
         try { await save(dir, { ...doc, state: 'translating', error: undefined }); }
         catch (error) { running.delete(dir); throw error; }
-        void (async () => {
+        entry.done = (async () => {
           try {
             await translateDocument(services, jobSignal, source, dir, options, root, projectRoot, packaged);
             jobSignal.throwIfAborted();
@@ -129,11 +132,11 @@ export async function openWorkspace(services: NimiElectronAppBusinessServices, s
             await save(dir, { ...doc, state: jobSignal.aborted ? 'canceled' : 'failed',
               error: jobSignal.aborted ? undefined : String(error instanceof Error ? error.message : error).slice(0,1000) });
           } finally { running.delete(dir); }
-        })().catch(error => process.stderr.write('Could not persist document status: ' + String(error) + '\n'));
+        })().catch(error => { process.stderr.write('Could not persist document status: ' + String(error) + '\n'); });
         return { id: doc.id };
       }
       if (operation === 'document.cancel') {
-        running.get(dir)?.abort();
+        running.get(dir)?.controller.abort();
         if (doc.state === 'uploading') await save(dir, { ...doc, state: 'canceled' });
         return { id: doc.id };
       }
