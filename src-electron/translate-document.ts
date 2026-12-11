@@ -35,7 +35,7 @@ async function answer(services: Services, signal: AbortSignal, request: Record<s
   if (typeof request.png !== 'string' || !request.png || request.png.length > 4 * Math.ceil(32 * 1024 * 1024 / 3)) throw new Error('Invalid document page image');
   const bytes = Buffer.from(request.png, 'base64');
   if (bytes.toString('base64') !== request.png) throw new Error('Invalid page image encoding');
-  const { artifactId } = await services.ai.artifacts.upload({ bytes, mimeType: 'image/png' });
+  const { artifactId } = await services.ai.artifacts.uploadStream({ body: bytes, mimeType: 'image/png', signal });
   signal.throwIfAborted();
   const isLayout = request.operation === 'page.layout';
   const language = request.language;

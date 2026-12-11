@@ -102,7 +102,7 @@ metadata:
             showcase_id: bilingual
       zh:
         tagline: 用熟悉的语言读论文，保留原文的公式和图表。
-        introduction_file: NIMI_APP.zh.md
+
         highlights:
           - id: pages
             title: 只翻译需要的页码
