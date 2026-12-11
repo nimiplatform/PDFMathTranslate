@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { NimiAppScope, NimiShellElement } from '@nimiplatform/app-shell';
+import { missingTranslationModel } from './translation-requirements.js';
 
 export type DocumentCall = (scope: NimiAppScope, operation: string, payload: Record<string, unknown>) => Promise<unknown>;
 type Entry = { id: string; name: string; state: string; error?: string };
@@ -77,7 +78,7 @@ export function Documents({
     return () => URL.revokeObjectURL(url);
   }, [file]);
   const [pages, setPages] = useState('');
-  const [mode, setMode] = useState('ultrafast');
+  const [mode, setMode] = useState<'ultrafast' | 'fast' | 'precise'>('ultrafast');
   const [prompt, setPrompt] = useState('');
   const [vfont, setFont] = useState('');
   const [vchar, setChar] = useState('');
@@ -145,26 +146,16 @@ export function Documents({
         skipSubsetFonts,
         ignoreCache,
       };
-      const requiredSlots: readonly { slotId: 'main' | 'layout'; contract: string }[] =
-        mode === 'fast'
-          ? [
-              { slotId: 'main', contract: 'text.generate' },
-              { slotId: 'layout', contract: 'document.layout' },
-            ]
-          : [{ slotId: 'main', contract: 'text.generate' }];
-      for (const req of requiredSlots) {
-        const config = await scope.client.aiConfig.get({ slotId: req.slotId });
-        scope.signal.throwIfAborted();
-        const ready = config.effectiveSelections.some(
-          (selection) => selection.capabilityContract === req.contract && selection.state === 'ready',
-        );
-        if (!ready) {
-          const configured = config.config?.capabilities.some((intent) => intent.capabilityContract === req.contract);
-          const label = req.contract === 'text.generate' ? t('Text generation', '文本生成') : t('Document layout', '文档版面分析');
-          setMissingSlot(req.slotId);
-          setError(label + (configured ? t(' is configured but unavailable.', '已配置，目前不可用。') : t(' has no model selected.', '尚未选择模型。')));
-          return;
-        }
+      const missing = await missingTranslationModel(scope, mode);
+      if (missing) {
+        const label = missing.slotId === 'main'
+          ? t('Translation model', '翻译模型')
+          : t('Document layout model', '文档版面分析模型');
+        setMissingSlot(missing.slotId);
+        setError(label + (missing.configured
+          ? t(' is configured but unavailable.', '已配置，目前不可用。')
+          : t(' is required for this translation.', '尚未选择，当前模式需要此模型。')));
+        return;
       }
       if (inputType === 'link') {
         const { id } = (await call(scope, 'document.import-link', { url: link.trim() })) as { id: string };
@@ -201,6 +192,7 @@ export function Documents({
   async function download(entry: Entry, edition: 'mono' | 'dual') {
     if (!scope || exporting) return;
     setError('');
+    setMissingSlot('');
     setExporting({ id: entry.id, edition, bytes: 0 });
     try {
       if (native) {
@@ -250,10 +242,6 @@ export function Documents({
           <img src={new URL('../assets/app-icon.png', import.meta.url).href} alt="" />
           PDFMathTranslate
         </p>
-        <div className="paper-controls">
-          <nimi-model-pill slot-id="main" />
-          <nimi-status-pill variant="pill" align="end" />
-        </div>
       </header>
       <h1>{t('Translate a paper', '翻译论文')}</h1>
       <p>
@@ -273,17 +261,18 @@ export function Documents({
             </button>
           </div>
         )}
-        {inputType === 'link' ? (
+        {inputType === 'link' && (
           <label>
             {t('Public PDF link', '公开 PDF 链接')}
             <input type="url" value={link} placeholder="https://" onChange={(e) => setLink(e.target.value)} />
           </label>
-        ) : (
+        )}
+        <div hidden={inputType !== 'file'}>
           <label className="file">
             {t('Source document', '原始文档')}
             <input type="file" accept=".pdf,.doc,.docx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           </label>
-        )}
+        </div>
         {preview && inputType === 'file' && (
           <details>
             <summary>{t('Preview original PDF', '预览原文')}</summary>
@@ -313,20 +302,25 @@ export function Documents({
         </div>
         <details>
           <summary>{t('Translation settings', '翻译选项')}</summary>
-          <div className="model-slot-row" aria-label={t('Scan analysis models', '扫描识别模型')}>
-            <nimi-model-pill slot-id="layout" />
-            <nimi-model-pill slot-id="ocr" />
-          </div>
           <div className="fields">
             <label>
               {t('Layout', '版面处理')}
-              <select value={mode} onChange={(e) => setMode(e.target.value)}>
+              <select value={mode} onChange={(e) => {
+                setMode(e.target.value as typeof mode);
+                if (missingSlot) {
+                  setError('');
+                  setMissingSlot('');
+                }
+              }}>
                 <option value="fast">{t('Detect layout and scanned text', '检测版面和扫描文字')}</option>
                 <option value="ultrafast">{t('Use embedded PDF text', '使用 PDF 已有文字')}</option>
                 <option value="precise" disabled={!preciseAllowed}>
                   {t('Precise typesetting (experimental)', '精细排版（实验性）')}
                 </option>
               </select>
+              {mode === 'fast' && (
+                <small>{t('Scanned pages also need a text recognition model. Choose one with the Nimi button.', '扫描页还需要文字识别模型，可通过窗口边缘的 Nimi 按钮选择。')}</small>
+              )}
             </label>
             <label>
               {t('Translation threads', '翻译线程')}
@@ -375,7 +369,7 @@ export function Documents({
           }
           onClick={() => void submit()}
         >
-          {progress === null ? t('Translate document', '开始翻译') : t('Uploading', '正在上传') + ' ' + progress + '%'}
+          {progress === null ? t('Translate document', '开始翻译') : inputType === 'link' ? t('Importing PDF…', '正在导入 PDF…') : t('Uploading', '正在上传') + ' ' + progress + '%'}
         </button>
       </section>
       {error && (
@@ -383,7 +377,7 @@ export function Documents({
           {error}{' '}
           {scope && missingSlot && (
             <button type="button" onClick={() => shell?.openModelDrawer(missingSlot)}>
-              {t('Open model settings', '打开模型设置')}
+              {t('Choose model', '选择模型')}
             </button>
           )}
         </div>

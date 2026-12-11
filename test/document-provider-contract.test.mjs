@@ -1,3 +1,4 @@
+import { missingTranslationModel } from '../src/translation-requirements.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
@@ -21,4 +22,24 @@ test('precise typesetting requires its own explicitly granted operation', () => 
   const schema = JSON.parse(precise.inputSchemaJson);
   assert.deepEqual(schema.properties.options.properties.mode.enum, ['precise']);
   assert.equal(precise.effect, 'write');
+});
+
+test('precise layout checks the layout slot before importing the document', async () => {
+  const queried = [];
+  const scope = {
+    signal: new AbortController().signal,
+    client: { aiConfig: { get: async ({ slotId }) => {
+      queried.push(slotId);
+      return slotId === 'main'
+        ? { effectiveSelections: [{ capabilityContract: 'text.generate', state: 'ready' }] }
+        : { effectiveSelections: [], config: { capabilities: [{ capabilityContract: 'document.layout' }] } };
+    } } },
+  };
+  assert.equal(await missingTranslationModel(scope, 'ultrafast'), null);
+  assert.deepEqual(queried, ['main']);
+  for (const mode of ['fast', 'precise']) {
+    queried.length = 0;
+    assert.deepEqual(await missingTranslationModel(scope, mode), { slotId: 'layout', configured: true });
+    assert.deepEqual(queried, ['main', 'layout']);
+  }
 });

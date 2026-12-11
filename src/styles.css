@@ -27,11 +27,10 @@
 html, body, #root, .frame { height: 100%; margin: 0; }
 .frame { display: flex; min-height: 0; flex-direction: column; background: var(--pdf-canvas); color: var(--pdf-fg); }
 .papers { flex: 1; overflow: auto; width: 100%; padding: 20px max(24px, calc((100% - 1050px) / 2)) 70px; font: 15px/1.5 system-ui, sans-serif; }
-.papers header, .paper-controls, .entry, .library-heading, .entry-actions, .model-slot-row { display: flex; align-items: center; gap: 12px; }
+.papers header, .entry, .library-heading, .entry-actions { display: flex; align-items: center; gap: 12px; }
 .papers header, .entry, .library-heading { justify-content: space-between; }
 .papers header { padding-bottom: 16px; border-bottom: 1px solid var(--pdf-border); flex-wrap: wrap; }
-.paper-controls, .entry-actions, .model-slot-row { flex-wrap: wrap; gap: 8px; }
-.model-slot-row { margin: 8px 0 4px; }
+.entry-actions { flex-wrap: wrap; gap: 8px; }
 .brand, .papers h1, .papers h2 { font-family: Georgia, 'Noto Serif', serif; }
 .brand { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 21px; font-weight: 700; color: var(--pdf-fg); }
 .brand img { width: 34px; height: 34px; border-radius: 9px; }
@@ -64,6 +63,5 @@ html, body, #root, .frame { height: 100%; margin: 0; }
   .entry { align-items: flex-start; flex-direction: column; }
   .card { padding: 16px; }
   .brand { font-size: 17px; }
-  .paper-controls { justify-content: flex-end; }
   .brand img { width: 26px; height: 26px; }
 }

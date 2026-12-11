@@ -4,7 +4,7 @@ Translate a scientific paper on your PC or from a connected browser and keep its
 
 ## Translate your first paper
 
-Open **Models** and select a text generation model in Nimi. Choose a PDF, select its original and target languages, and click **Translate document**. Leave **Pages** blank for the whole paper or enter a range such as `1, 3-5`. Open **Translation settings** to use the embedded text in a digital PDF. Scanned pages need document layout analysis and OCR configured in Models. Word imports require LibreOffice on the processing PC.
+Use the **Nimi** button at the edge of the window to choose a translation model. Choose a PDF, select its original and target languages, and click **Translate document**. Leave **Pages** blank for the whole paper or enter a range such as `1, 3-5`. Open **Translation settings** to use the embedded text in a digital PDF. Layout detection and precise typesetting need a layout model. For scanned pages, select **Detect layout and scanned text** and configure OCR as well. Word imports require LibreOffice on the processing PC.
 
 The document list shows progress. When a translation finishes, choose **Translated PDF** or **Bilingual PDF** to save a copy. Check technical terminology and formulas against the original before quoting a translation.
 

@@ -12,6 +12,7 @@ function AppFrame({ call, web, language }: { call: DocumentCall; web: boolean; l
   const [shell, setShell] = useState<NimiShellElement | null>(null);
   const [scope, setScope] = useState<NimiAppScope | null>(null);
   const [signedIn, setSignedIn] = useState(false);
+  const [connectionFailed, setConnectionFailed] = useState(false);
   const [viewKey, setViewKey] = useState('signed-out-0');
 
   useEffect(() => {
@@ -62,7 +63,9 @@ function AppFrame({ call, web, language }: { call: DocumentCall; web: boolean; l
           element.removeEventListener('nimi:revoked', handleRevoked);
         };
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!controller.signal.aborted) setConnectionFailed(true);
+      });
 
     return () => {
       controller.abort();
@@ -72,6 +75,13 @@ function AppFrame({ call, web, language }: { call: DocumentCall; web: boolean; l
 
   return (
     <div className="frame">
+      {connectionFailed && (
+        <p className="error" role="alert">
+          {language === 'zh'
+            ? '无法连接 Nimi。请确认电脑上已打开 Nimi Home，然后重新打开应用。'
+            : 'Could not connect to Nimi. Open Nimi Home on your PC, then reopen the app.'}
+        </p>
+      )}
       {signedIn ? (
         <Documents
           key={viewKey}
@@ -81,19 +91,7 @@ function AppFrame({ call, web, language }: { call: DocumentCall; web: boolean; l
           call={call}
           language={language}
         />
-      ) : (
-        <main className="papers">
-          <header>
-            <p className="brand">
-              <img src={new URL('../assets/app-icon.png', import.meta.url).href} alt="" />
-              PDFMathTranslate
-            </p>
-            <div className="paper-controls">
-              <nimi-status-pill variant="pill" align="end" />
-            </div>
-          </header>
-        </main>
-      )}
+      ) : null}
     </div>
   );
 }
