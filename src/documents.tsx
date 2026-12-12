@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { NimiAppScope, NimiShellElement } from '@nimiplatform/app-shell';
-import { missingTranslationModel } from './translation-requirements.js';
+import { missingTranslationModel, watchTranslationModels, type MissingModel } from './translation-requirements.js';
 
 export type DocumentCall = (scope: NimiAppScope, operation: string, payload: Record<string, unknown>) => Promise<unknown>;
-type Entry = { id: string; name: string; state: string; error?: string };
+type Entry = { id: string; name: string; state: string; error?: string; modelSlot?: 'main' | 'layout' | 'ocr' };
 
 function errorText(problem: unknown): string {
   if (problem instanceof Error) return problem.message;
@@ -91,7 +91,20 @@ export function Documents({
   const [preciseAllowed, setPreciseAllowed] = useState(native);
   const [providerReady, setProviderReady] = useState(native);
   const [exporting, setExporting] = useState<{ id: string; edition: 'mono' | 'dual'; bytes: number } | null>(null);
-  const [missingSlot, setMissingSlot] = useState<'main' | 'layout' | ''>('');
+  const [missing, setMissing] = useState<MissingModel>(null);
+  const missingSlot = missing?.slotId;
+  const modelLabels = {
+    main: t('Translation model', '翻译模型'),
+    layout: t('Document layout model', '文档版面分析模型'),
+    ocr: t('Text recognition model', '文字识别模型'),
+  };
+  useEffect(() => {
+    if (!scope || !shell || !missingSlot) return;
+    return watchTranslationModels(shell, scope, mode, setMissing, (error) => {
+      setMissing(null);
+      setError(errorText(error));
+    });
+  }, [scope, shell, mode, missingSlot]);
   const active = entries.some((e) => e.state === 'translating');
 
   useEffect(() => {
@@ -130,7 +143,7 @@ export function Documents({
   async function submit() {
     if (!scope || (inputType === 'file' ? !file : !link.trim())) return;
     setError('');
-    setMissingSlot('');
+    setMissing(null);
     setProgress(0);
     let uploadId: string | undefined;
     try {
@@ -148,13 +161,7 @@ export function Documents({
       };
       const missing = await missingTranslationModel(scope, mode);
       if (missing) {
-        const label = missing.slotId === 'main'
-          ? t('Translation model', '翻译模型')
-          : t('Document layout model', '文档版面分析模型');
-        setMissingSlot(missing.slotId);
-        setError(label + (missing.configured
-          ? t(' is configured but unavailable.', '已配置，目前不可用。')
-          : t(' is required for this translation.', '尚未选择，当前模式需要此模型。')));
+        setMissing(missing);
         return;
       }
       if (inputType === 'link') {
@@ -192,7 +199,7 @@ export function Documents({
   async function download(entry: Entry, edition: 'mono' | 'dual') {
     if (!scope || exporting) return;
     setError('');
-    setMissingSlot('');
+    setMissing(null);
     setExporting({ id: entry.id, edition, bytes: 0 });
     try {
       if (native) {
@@ -305,11 +312,11 @@ export function Documents({
           <div className="fields">
             <label>
               {t('Layout', '版面处理')}
-              <select value={mode} onChange={(e) => {
+              <select value={mode} disabled={progress !== null} onChange={(e) => {
                 setMode(e.target.value as typeof mode);
                 if (missingSlot) {
                   setError('');
-                  setMissingSlot('');
+                  setMissing(null);
                 }
               }}>
                 <option value="fast">{t('Detect layout and scanned text', '检测版面和扫描文字')}</option>
@@ -319,7 +326,7 @@ export function Documents({
                 </option>
               </select>
               {mode === 'fast' && (
-                <small>{t('Scanned pages also need a text recognition model. Choose one with the Nimi button.', '扫描页还需要文字识别模型，可通过窗口边缘的 Nimi 按钮选择。')}</small>
+                <small>{t('Scanned pages also need a text recognition model in Nimi Center.', '扫描页还需要在 Nimi 中心选择文字识别模型。')}</small>
               )}
             </label>
             <label>
@@ -372,11 +379,13 @@ export function Documents({
           {progress === null ? t('Translate document', '开始翻译') : inputType === 'link' ? t('Importing PDF…', '正在导入 PDF…') : t('Uploading', '正在上传') + ' ' + progress + '%'}
         </button>
       </section>
-      {error && (
+      {(error || missing) && (
         <div className="error" role="alert">
-          {error}{' '}
+          {missing ? modelLabels[missing.slotId] + (missing.configured
+            ? t(' is configured but unavailable.', '已配置，目前不可用。')
+            : t(' is required for this translation.', '尚未选择，当前模式需要此模型。')) : error}{' '}
           {scope && missingSlot && (
-            <button type="button" onClick={() => shell?.openModelDrawer(missingSlot)}>
+            <button type="button" onClick={() => shell?.openCenter({ section: 'models', slotId: missingSlot })}>
               {t('Choose model', '选择模型')}
             </button>
           )}
@@ -404,6 +413,11 @@ export function Documents({
               {stateLabels[entry.state]} {entry.error}
             </small>
           </div>
+          {scope && entry.state === 'failed' && entry.modelSlot && (
+            <button type="button" onClick={() => shell?.openCenter({ section: 'models', slotId: entry.modelSlot })}>
+              {modelLabels[entry.modelSlot]}
+            </button>
+          )}
           {entry.state === 'completed' && (
             <div className="entry-actions">
               <button type="button" disabled={!scope || !!exporting} onClick={() => void download(entry, 'mono')}>

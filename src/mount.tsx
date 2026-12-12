@@ -98,7 +98,9 @@ function AppFrame({ call, web, language }: { call: DocumentCall; web: boolean; l
 
 export function mountDocuments(call: DocumentCall, web = false) {
   const root = createRoot(document.getElementById('root')!);
-  const language: 'zh' | 'en' = navigator.language.startsWith('zh') ? 'zh' : 'en';
+  const query = new URLSearchParams(location.search).get('lang');
+  const locale = query && /^(zh|en)([-_]|$)/i.test(query) ? query : navigator.language;
+  const language = /^zh([-_]|$)/i.test(locale) ? 'zh' : 'en';
   document.documentElement.lang = language;
   root.render(<AppFrame call={call} web={web} language={language} />);
   return () => {

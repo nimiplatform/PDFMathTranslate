@@ -9,7 +9,7 @@ async function invoke(scope: NimiAppScope, operation: string, payload: Record<st
     const candidates = (await scope.client.integration.listCatalog()).filter((row) =>
       row.integrationId === 'io.github.nimiplatform.pdfmathtranslate.documents',
     );
-    const zh = navigator.language.startsWith('zh');
+    const zh = document.documentElement.lang === 'zh';
     if (!candidates.some((row) => row.available)) {
       throw new Error(
         zh

@@ -223,6 +223,62 @@ class TestOCRPages(unittest.TestCase):
             self.assertEqual(downloader.call_count, 2)
             self.assertEqual(make_downloader.call_args.kwargs, {"timeout": 60})
 
+    def test_nimi_worker_calls_ocr_only_for_selected_scans_and_writes_both_pdfs(self):
+        import base64
+        import io
+
+        from PIL import Image
+        from pdf2zh.nimi_worker import run
+
+        operations = []
+
+        def answer(operation, payload):
+            operations.append(operation)
+            if operation == "paragraph.translate":
+                return "Translated"
+            with Image.open(io.BytesIO(base64.b64decode(payload["png"]))) as image:
+                width, height = image.size
+            result = {"width": width, "height": height}
+            if operation == "page.ocr":
+                self.assertEqual(payload["language"], "en")
+                result["words"] = [{
+                    "text": "Scan", "blockIndex": 0, "lineIndex": 0,
+                    "box": {"x1": 0.1, "x2": 0.6, "y1": 0.1, "y2": 0.4},
+                }]
+            else:
+                self.assertEqual(operation, "page.layout")
+                result["regions"] = [{
+                    "role": "DOCUMENT_REGION_ROLE_TEXT", "confidence": 1,
+                    "box": {"x1": 0, "x2": 1, "y1": 0, "y2": 1},
+                }]
+            return result
+
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "mixed.pdf"
+            source.write_bytes(_source_pdf())
+            font = Path(directory) / "font.ttf"
+            font.write_bytes(pymupdf.Font("helv").buffer)
+            calls = Mock()
+            calls.call.side_effect = answer
+            run({
+                "source": str(source), "output": directory, "fontPath": str(font),
+                "options": {
+                    "mode": "fast", "sourceLanguage": "en", "targetLanguage": "en",
+                    "pages": [0, 2, 3, 4], "threads": 1, "skipSubsetFonts": True,
+                },
+            }, calls)
+            self.assertEqual(operations.count("page.ocr"), 1)
+            self.assertIn("page.layout", operations)
+            self.assertIn("paragraph.translate", operations)
+            with (
+                pymupdf.open(Path(directory) / "mono.pdf") as mono,
+                pymupdf.open(Path(directory) / "dual.pdf") as dual,
+            ):
+                self.assertEqual(mono.page_count, 5)
+                self.assertEqual(dual.page_count, 10)
+                self.assertIn("Translated", mono[0].get_text())
+                self.assertIn("native text", dual[4].get_text())
+
     def test_translate_stream_ocr_masks_body_and_preserves_source(self):
         source, recognized = _scan_streams()
         layout = YoloResult(

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { access } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
+import type { NimiAppAIConfigSelection } from '@nimiplatform/sdk/ai';
 import type { NimiElectronAppBusinessServices } from '@nimiplatform/kit/shell/electron/main';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { DocumentOptions } from './document-options.js';
@@ -13,25 +14,83 @@ const languages: Record<string, string> = {
   de: 'deu', fr: 'fra', es: 'spa', it: 'ita', pt: 'por', ru: 'rus',
 };
 
-async function translationIdentity(services: Services) {
-  const snapshot = await services.aiConfig.get({ slotId: 'main' });
-  const text = snapshot.effectiveSelections.find(item => item.capabilityContract === 'text.generate');
-  if (text?.state !== 'ready' || !text.resource) return undefined;
-  return createHash('sha256').update(JSON.stringify([snapshot.revision, text.localLoadoutRevision, text.resource])).digest('hex');
+const contracts = { main: 'text.generate', layout: 'document.layout', ocr: 'document.ocr' } as const;
+type Slot = keyof typeof contracts;
+
+export class DocumentModelError extends Error {
+  readonly slotId: Slot;
+  constructor(slotId: Slot, message: string) {
+    super(message);
+    this.slotId = slotId;
+  }
 }
 
-async function answer(services: Services, signal: AbortSignal, request: Record<string, unknown>) {
+async function captureModel(services: Services, slotId: Slot) {
+  const snapshot = await services.aiConfig.get({ slotId });
+  const current = snapshot.effectiveSelections.find(item => item.capabilityContract === contracts[slotId]);
+  if (current?.state !== 'ready' || !current.resource) {
+    throw new DocumentModelError(slotId, 'Choose an available model, then start a new translation.');
+  }
+  const selection: NimiAppAIConfigSelection = {
+    slotId,
+    expectedRevision: snapshot.revision,
+    ...(current.resource.oneofKind === 'local' && current.localLoadoutRevision ? {
+      expectedLocalLoadoutRef: current.resource.local.loadoutRef,
+      expectedLocalLoadoutRevision: current.localLoadoutRevision,
+    } : {}),
+  };
+  const identity = createHash('sha256').update(JSON.stringify([snapshot.revision, current.localLoadoutRevision, current.resource])).digest('hex');
+  return { identity, selection };
+}
+
+// Capture each capability on first use. Every subsequent page must use the
+// same selection, while in-flight jobs are always observed by their own ID.
+export async function createTranslationSession(services: Services, signal: AbortSignal) {
+  const text = await captureModel(services, 'main');
+  const selections = new Map<Slot, NimiAppAIConfigSelection>([['main', text.selection]]);
+  return {
+    cacheIdentity: text.identity,
+    async checkText() {
+      if ((await captureModel(services, 'main')).identity !== text.identity) {
+        throw new DocumentModelError('main', 'The selected text model changed during translation. Start a new translation.');
+      }
+    },
+    async answer(request: Record<string, unknown>) {
+      signal.throwIfAborted();
+      const slotId = request.operation === 'paragraph.translate' ? 'main'
+        : request.operation === 'page.layout' ? 'layout'
+        : request.operation === 'page.ocr' ? 'ocr' : null;
+      if (!slotId) throw new Error('Unknown document worker operation');
+      let selection = selections.get(slotId);
+      if (!selection) {
+        selection = (await captureModel(services, slotId)).selection;
+        selections.set(slotId, selection);
+      }
+      signal.throwIfAborted();
+      try {
+        return await answer(services, signal, request, selection);
+      } catch (error) {
+        const code = (error as { reasonCode?: string })?.reasonCode;
+        if (code === 'ai-config-invalid' || code === 'ai-model-not-found' || code === 'ai-model-not-ready') {
+          throw new DocumentModelError(slotId, 'The selected model is unavailable or changed. Start a new translation.');
+        }
+        throw error;
+      }
+    },
+  };
+}
+
+async function answer(services: Services, signal: AbortSignal, request: Record<string, unknown>, selection: NimiAppAIConfigSelection) {
   if (request.operation === 'paragraph.translate') {
     if (typeof request.prompt !== 'string' || !request.prompt.trim()) throw new Error('Invalid translation prompt');
     const { output } = await services.ai.scenario.execute({
       type: 'text-generate', messages: [{ role: 'user', text: request.prompt }],
-    }, { signal, selection: { slotId: 'main' } });
+    }, { signal, selection });
     if (output.type !== 'text-generate' || output.finishReason !== 'stop') throw new Error('Translation stopped before the paragraph was complete');
     const text = output.items.filter(item => item.type === 'text').map(item => item.text).join('');
     if (!text.trim()) throw new Error('Translation returned an empty paragraph');
     return text;
   }
-  if (request.operation !== 'page.ocr' && request.operation !== 'page.layout') throw new Error('Unknown document worker operation');
   if (typeof request.png !== 'string' || !request.png || request.png.length > 4 * Math.ceil(32 * 1024 * 1024 / 3)) throw new Error('Invalid document page image');
   const bytes = Buffer.from(request.png, 'base64');
   if (bytes.toString('base64') !== request.png) throw new Error('Invalid page image encoding');
@@ -44,19 +103,23 @@ async function answer(services: Services, signal: AbortSignal, request: Record<s
     isLayout
       ? { type: 'document-layout', imageArtifactId: artifactId }
       : { type: 'document-ocr', imageArtifactId: artifactId, languages: [languages[String(language)] ?? String(language)] },
-    { selection: { slotId: isLayout ? 'layout' : 'ocr' } },
+    { selection },
   );
   const id = submitted.job.jobId;
   try {
     for (;;) {
       signal.throwIfAborted();
       const result = await services.ai.scenarioJobs.get(id);
+      signal.throwIfAborted();
       if (result.job.status === 'completed') {
         const analysis = isLayout ? result.documentLayout : result.documentOcr;
         if (analysis?.imageArtifactId !== artifactId) throw new Error('Runtime returned analysis for a different page');
         return analysis;
       }
-      if (['failed', 'timeout', 'canceled'].includes(result.job.status)) throw new Error(result.job.reasonDetail || result.job.reasonCode);
+      if (result.job.status === 'failed') {
+        throw new DocumentModelError(isLayout ? 'layout' : 'ocr', result.job.reasonDetail || result.job.reasonCode);
+      }
+      if (result.job.status === 'timeout' || result.job.status === 'canceled') throw new Error(result.job.reasonDetail || result.job.reasonCode);
       await sleep(200, undefined, { signal });
     }
   } finally {
@@ -71,7 +134,8 @@ export async function translateDocument(services: Services, signal: AbortSignal,
     ? path.join(process.resourcesPath, options.mode === 'precise' ? 'pdfmath-precise' : 'pdfmath-worker', (options.mode === 'precise' ? 'pdfmath-precise' : 'pdfmath-worker') + (windows ? '.exe' : ''))
     : path.join(root, '.nimi/local', options.mode === 'precise' ? 'precise-python' : 'python', windows ? 'Scripts/python.exe' : 'bin/python');
   await access(executable);
-  const cacheIdentity = options.ignoreCache ? undefined : await translationIdentity(services);
+  const session = await createTranslationSession(services, signal);
+  const cacheIdentity = options.ignoreCache ? undefined : session.cacheIdentity;
   signal.throwIfAborted();
   const child = spawn(executable, packaged ? [] : ['-m', 'pdf2zh.nimi_worker'], {
     cwd: packaged ? output : root, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
@@ -104,14 +168,14 @@ export async function translateDocument(services: Services, signal: AbortSignal,
       signal.throwIfAborted();
       const message = JSON.parse(line);
       if (message.completed === true) { completed = true; continue; }
-      const result = await answer(services, signal, message);
-      if (cacheIdentity && message.operation === 'paragraph.translate' && await translationIdentity(services) !== cacheIdentity) throw new Error('The selected text model changed during translation. Start a new translation.');
+      const result = await session.answer(message);
+      if (cacheIdentity && message.operation === 'paragraph.translate') await session.checkText();
       signal.throwIfAborted();
       child.stdin.write(JSON.stringify({ result }) + '\n');
     }
     const code = await exit;
     signal.throwIfAborted();
-    if (cacheIdentity && await translationIdentity(services) !== cacheIdentity) throw new Error('The selected text model changed during translation. Start a new translation.');
+    if (cacheIdentity) await session.checkText();
     if (code !== 0 || !completed || ioError) throw new Error(diagnostic.trim().split('\n').at(-1) || 'Document worker stopped without both PDFs');
   } finally {
     signal.removeEventListener('abort', stop);

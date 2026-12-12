@@ -6,13 +6,13 @@ import { asNimiError } from '@nimiplatform/sdk';
 import type { NimiElectronAppBusinessServices } from '@nimiplatform/kit/shell/electron/main';
 import { importPdfLink } from './import-pdf-link.js';
 import { readOptions } from './document-options.js';
-import { translateDocument } from './translate-document.js';
+import { DocumentModelError, translateDocument } from './translate-document.js';
 
 const CHUNK = 96 * 1024;
 const MAX_BYTES = 256 * 1024 * 1024;
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 type State = 'uploading' | 'translating' | 'completed' | 'canceled' | 'failed';
-type RecordData = { id: string; name: string; size: number; state: State; createdAt: string; error?: string };
+type RecordData = { id: string; name: string; size: number; state: State; createdAt: string; error?: string; modelSlot?: DocumentModelError['slotId'] };
 
 async function save(directory: string, data: RecordData) {
   const temp = path.join(directory, randomUUID() + '.tmp');
@@ -121,15 +121,16 @@ export async function openWorkspace(services: NimiElectronAppBusinessServices, s
         const jobSignal = AbortSignal.any([controller.signal, signal]);
         const entry: RunningDocument = { controller };
         running.set(dir, entry);
-        try { await save(dir, { ...doc, state: 'translating', error: undefined }); }
+        try { await save(dir, { ...doc, state: 'translating', error: undefined, modelSlot: undefined }); }
         catch (error) { running.delete(dir); throw error; }
         entry.done = (async () => {
           try {
             await translateDocument(services, jobSignal, source, dir, options, root, projectRoot, packaged);
             jobSignal.throwIfAborted();
-            await save(dir, { ...doc, state: 'completed', error: undefined });
+            await save(dir, { ...doc, state: 'completed', error: undefined, modelSlot: undefined });
           } catch (error) {
             await save(dir, { ...doc, state: jobSignal.aborted ? 'canceled' : 'failed',
+              modelSlot: !jobSignal.aborted && error instanceof DocumentModelError ? error.slotId : undefined,
               error: jobSignal.aborted ? undefined : String(error instanceof Error ? error.message : error).slice(0,1000) });
           } finally { running.delete(dir); }
         })().catch(error => { process.stderr.write('Could not persist document status: ' + String(error) + '\n'); });
