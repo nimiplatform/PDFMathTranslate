@@ -129,7 +129,9 @@ class TestLegacyKernelVersion(unittest.TestCase):
         from pdf2zh.kernel.legacy import LegacyKernel
 
         k = LegacyKernel()
-        self.assertEqual(k.version, "1.9.12")
+        from pdf2zh import __version__
+
+        self.assertEqual(k.version, __version__)
 
     def test_is_available(self):
         from pdf2zh.kernel.legacy import LegacyKernel

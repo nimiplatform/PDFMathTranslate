@@ -241,16 +241,23 @@ class TestOCRPages(unittest.TestCase):
             result = {"width": width, "height": height}
             if operation == "page.ocr":
                 self.assertEqual(payload["language"], "en")
-                result["words"] = [{
-                    "text": "Scan", "blockIndex": 0, "lineIndex": 0,
-                    "box": {"x1": 0.1, "x2": 0.6, "y1": 0.1, "y2": 0.4},
-                }]
+                result["words"] = [
+                    {
+                        "text": "Scan",
+                        "blockIndex": 0,
+                        "lineIndex": 0,
+                        "box": {"x1": 0.1, "x2": 0.6, "y1": 0.1, "y2": 0.4},
+                    }
+                ]
             else:
                 self.assertEqual(operation, "page.layout")
-                result["regions"] = [{
-                    "role": "DOCUMENT_REGION_ROLE_TEXT", "confidence": 1,
-                    "box": {"x1": 0, "x2": 1, "y1": 0, "y2": 1},
-                }]
+                result["regions"] = [
+                    {
+                        "role": "DOCUMENT_REGION_ROLE_TEXT",
+                        "confidence": 1,
+                        "box": {"x1": 0, "x2": 1, "y1": 0, "y2": 1},
+                    }
+                ]
             return result
 
         with tempfile.TemporaryDirectory() as directory:
@@ -260,13 +267,22 @@ class TestOCRPages(unittest.TestCase):
             font.write_bytes(pymupdf.Font("helv").buffer)
             calls = Mock()
             calls.call.side_effect = answer
-            run({
-                "source": str(source), "output": directory, "fontPath": str(font),
-                "options": {
-                    "mode": "fast", "sourceLanguage": "en", "targetLanguage": "en",
-                    "pages": [0, 2, 3, 4], "threads": 1, "skipSubsetFonts": True,
+            run(
+                {
+                    "source": str(source),
+                    "output": directory,
+                    "fontPath": str(font),
+                    "options": {
+                        "mode": "fast",
+                        "sourceLanguage": "en",
+                        "targetLanguage": "en",
+                        "pages": [0, 2, 3, 4],
+                        "threads": 1,
+                        "skipSubsetFonts": True,
+                    },
                 },
-            }, calls)
+                calls,
+            )
             self.assertEqual(operations.count("page.ocr"), 1)
             self.assertIn("page.layout", operations)
             self.assertIn("paragraph.translate", operations)

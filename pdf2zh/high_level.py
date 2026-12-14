@@ -193,7 +193,11 @@ def translate_patch(
                         noto,
                         thread,
                         cancellation_event,
-                        words=recognized_words.get(pageno) if recognized_words is not None else None,
+                        words=(
+                            recognized_words.get(pageno)
+                            if recognized_words is not None
+                            else None
+                        ),
                     )
                     continue
                 # kdtree 是不可能 kdtree 的，不如直接渲染成图片，用空间换时间
@@ -438,7 +442,11 @@ def translate_stream(
     else:
         recognized_words = {}
         for page in doc_zh:
-            if (pages and page.number not in pages) or page.get_text().strip() or not page.get_image_info():
+            if (
+                (pages and page.number not in pages)
+                or page.get_text().strip()
+                or not page.get_image_info()
+            ):
                 continue
             words = recognize_page(page, lang_in)
             if words:

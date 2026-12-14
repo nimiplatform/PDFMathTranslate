@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { packager } from '@electron/packager';
+import { bundleWorkers, checkWorkers } from './worker-environments.mjs';
 import { prepareElectronIcons } from './app-icons.mjs';
 import { build } from 'esbuild';
 
@@ -149,7 +150,10 @@ try {
     // asar matches absolute paths with matchBase; a slash-free pattern matches file names,
     // because '**' does not cross the dot directories of this staging or the App's path.
     asar: { unpack: '**/*.{node,dylib,dll}' },
-    ...(MACOS_BUILD ? { extraResource: [path.join(stagingRoot, 'nimi-native')] } : {}),
+    extraResource: [
+      ...bundleWorkers(stagingRoot),
+      ...(MACOS_BUILD ? [path.join(stagingRoot, 'nimi-native')] : []),
+    ],
     prune: false,
     quiet: true,
     derefSymlinks: true,
@@ -188,6 +192,7 @@ try {
     ? path.join(expectedPackageRoot, `${APP_EXECUTABLE_NAME}.app`, 'Contents', 'Resources')
     : path.join(expectedPackageRoot, 'resources');
   await assertCleanAppBundle(resourcesRoot);
+  checkWorkers(resourcesRoot);
   packageCompleted = true;
   process.stdout.write(`[nimi-app] Electron production package: ${expectedPackageRoot}\n`);
 } finally {

@@ -1,5 +1,7 @@
 import importlib
 import sys
+import tomllib
+from pathlib import Path
 import unittest
 
 
@@ -19,7 +21,11 @@ class TestCliVersion(unittest.TestCase):
     def test_importing_package_does_not_eagerly_load_translation_pipeline(self):
         pkg = importlib.import_module("pdf2zh")
 
-        self.assertEqual(pkg.__version__, "1.9.12")
+        project = Path(__file__).resolve().parents[1] / "pyproject.toml"
+        self.assertEqual(
+            pkg.__version__,
+            tomllib.loads(project.read_text("utf8"))["project"]["version"],
+        )
         self.assertNotIn("pdf2zh.high_level", sys.modules)
 
     def test_version_flag_exits_before_loading_heavy_modules(self):
