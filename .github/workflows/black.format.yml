@@ -1,6 +1,9 @@
 name: Format Code with Black
 
-on: [push, pull_request]
+on:
+  push:
+    branches: ['**']
+  pull_request:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
