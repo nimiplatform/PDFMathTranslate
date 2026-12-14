@@ -40,7 +40,10 @@ export function bundleWorkers(stagingRoot) {
       '--paths', root, '--distpath', output, '--workpath', path.join(stagingRoot, 'work'),
       '--specpath', stagingRoot, '--collect-data', 'babeldoc', '--collect-data', 'pdfminer',
       '--copy-metadata', 'babeldoc', '--exclude-module', 'gradio',
-      ...(mode === 'precise' ? ['--exclude-module', 'pdf2zh.high_level'] : ['--exclude-module', 'pdf2zh.nimi_precise']),
+      // bitstring selects its storage backend through importlib at runtime.
+      ...(mode === 'precise'
+        ? ['--exclude-module', 'pdf2zh.high_level', '--collect-submodules', 'bitstring']
+        : ['--exclude-module', 'pdf2zh.nimi_precise']),
       'scripts/worker-entry.py',
     ]);
     resources.push(output);
