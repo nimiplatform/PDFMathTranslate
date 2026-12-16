@@ -27,11 +27,13 @@ ai_slots:
     required: true
   - slot_id: layout
     capability_contract: document.layout
+    local_only: true
     label: Document Layout
     description: Optional document layout analysis model for detecting regions on scanned pages.
     required: false
   - slot_id: ocr
     capability_contract: document.ocr
+    local_only: true
     label: Document OCR
     description: Optional OCR model for recognizing scanned text on PDF pages.
     required: false

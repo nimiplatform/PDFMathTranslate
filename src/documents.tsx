@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { NimiAppScope, NimiShellElement } from '@nimiplatform/app-shell';
-import { missingTranslationModel, watchTranslationModels, type MissingModel } from './translation-requirements.js';
+import { Incoming } from './incoming.js';
+import { missingTranslationModel, watchTranslationModels, type MissingModel, type webDocumentAccess } from './translation-requirements.js';
 
 export type DocumentCall = (scope: NimiAppScope, operation: string, payload: Record<string, unknown>) => Promise<unknown>;
 type Entry = { id: string; name: string; state: string; error?: string; modelSlot?: 'main' | 'layout' | 'ocr' };
@@ -88,8 +89,8 @@ export function Documents({
   const [error, setError] = useState('');
   const [progress, setProgress] = useState<number | null>(null);
   const [revision, refresh] = useState(0);
-  const [preciseAllowed, setPreciseAllowed] = useState(native);
-  const [providerReady, setProviderReady] = useState(native);
+  const [access, setAccess] = useState<ReturnType<typeof webDocumentAccess>>();
+  const canTranslate = native || (mode === 'precise' ? access?.precise : access?.translate);
   const [exporting, setExporting] = useState<{ id: string; edition: 'mono' | 'dual'; bytes: number } | null>(null);
   const [missing, setMissing] = useState<MissingModel>(null);
   const missingSlot = missing?.slotId;
@@ -113,22 +114,20 @@ export function Documents({
     let timer: ReturnType<typeof setTimeout>;
     async function read() {
       try {
-        const { documents, preciseAllowed: canPrecise } = (await call(scope!, 'document.list', {})) as {
+        const { documents, access: granted } = (await call(scope!, 'document.list', {})) as {
           documents: Entry[];
-          preciseAllowed?: boolean;
+          access?: ReturnType<typeof webDocumentAccess>;
         };
         if (live && !scope!.signal.aborted) {
           setEntries(documents);
           setListError('');
-          setProviderReady(true);
-          setPreciseAllowed(native || canPrecise === true);
+          setAccess(granted);
         }
       } catch (e) {
         if (live && !scope!.signal.aborted) {
           setListError(errorText(e));
           setEntries([]);
-          setProviderReady(native);
-          setPreciseAllowed(native);
+          setAccess(undefined);
         }
       }
       if (live && active) timer = setTimeout(read, 1000);
@@ -141,7 +140,7 @@ export function Documents({
   }, [scope, call, active, revision, native]);
 
   async function submit() {
-    if (!scope || (inputType === 'file' ? !file : !link.trim())) return;
+    if (!scope || !canTranslate || (inputType === 'file' ? !file : !link.trim())) return;
     setError('');
     setMissing(null);
     setProgress(0);
@@ -250,6 +249,9 @@ export function Documents({
           PDFMathTranslate
         </p>
       </header>
+      {native && scope && shell && (
+        <Incoming scope={scope} shell={shell} call={call} language={language} languages={languages} />
+      )}
       <h1>{t('Translate a paper', '翻译论文')}</h1>
       <p>
         {t(
@@ -321,7 +323,7 @@ export function Documents({
               }}>
                 <option value="fast">{t('Detect layout and scanned text', '检测版面和扫描文字')}</option>
                 <option value="ultrafast">{t('Use embedded PDF text', '使用 PDF 已有文字')}</option>
-                <option value="precise" disabled={!preciseAllowed}>
+                <option value="precise" disabled={!native && !access?.precise}>
                   {t('Precise typesetting (experimental)', '精细排版（实验性）')}
                 </option>
               </select>
@@ -364,13 +366,18 @@ export function Documents({
             {t('Translate again without cached paragraphs', '重新翻译，不读取段落缓存')}
           </label>
         </details>
+        {!native && access && !canTranslate && (
+          <p role="status">{t(
+            'In Nimi Home, allow document creation, upload and the selected translation mode, then refresh the list.',
+            '请在 Nimi Home 的集成页面允许创建、分段上传和所选翻译模式，然后刷新列表。',
+          )}</p>
+        )}
         <button
           type="button"
           className="primary"
           disabled={
             !scope ||
-            !providerReady ||
-            (mode === 'precise' && !preciseAllowed) ||
+            !canTranslate ||
             (inputType === 'file' ? !file : !link.trim()) ||
             progress !== null
           }
@@ -420,10 +427,10 @@ export function Documents({
           )}
           {entry.state === 'completed' && (
             <div className="entry-actions">
-              <button type="button" disabled={!scope || !!exporting} onClick={() => void download(entry, 'mono')}>
+              <button type="button" disabled={!scope || (!native && !access?.download) || !!exporting} onClick={() => void download(entry, 'mono')}>
                 {t('Translated PDF', '单语 PDF')}
               </button>
-              <button type="button" disabled={!scope || !!exporting} onClick={() => void download(entry, 'dual')}>
+              <button type="button" disabled={!scope || (!native && !access?.download) || !!exporting} onClick={() => void download(entry, 'dual')}>
                 {t('Bilingual PDF', '双语 PDF')}
               </button>
             </div>
@@ -436,6 +443,7 @@ export function Documents({
           {entry.state === 'translating' && scope && (
             <button
               type="button"
+              disabled={!native && !access?.cancel}
               onClick={() =>
                 void call(scope, 'document.cancel', { id: entry.id })
                   .then(() => refresh((n) => n + 1))

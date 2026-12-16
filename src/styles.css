@@ -39,6 +39,11 @@ html, body, #root, .frame { height: 100%; margin: 0; }
 .papers > p { color: var(--pdf-fg-muted); }
 .card, .entry { background: var(--pdf-panel); border: 1px solid var(--pdf-border); border-radius: 12px; padding: 18px 22px; margin-top: 12px; }
 .library-heading { margin-top: 24px; }
+.inbox { margin-top: 20px; overflow-wrap: anywhere; }
+.inbox .card p { margin: 8px 0; }
+.past-requests summary { padding: 9px 12px; background: var(--pdf-panel); border: 1px solid var(--pdf-border); border-radius: 8px; font-size: 14px; }
+.past-requests article { margin-top: 6px; padding: 10px 14px; font-size: 14px; }
+.past-requests article p:not(.error) { color: var(--pdf-fg-muted); }
 .card label { display: grid; gap: 5px; font-size: 14px; font-weight: 600; }
 .card :is(input, select, textarea) { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--pdf-border-strong); border-radius: 6px; background: var(--pdf-canvas); color: var(--pdf-fg); font: inherit; }
 .card .file input { border-style: dashed; padding: 12px; background: var(--pdf-canvas); }

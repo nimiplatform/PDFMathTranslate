@@ -12,6 +12,12 @@ The document list shows progress. When a translation finishes, choose **Translat
 
 Keep PDFMathTranslate open on the PC that processes your papers. Sign in with the same Nimi account in your browser. In Nimi Home, allow the browser App to import, translate and download documents through PDFMathTranslate on this PC. Use **Refresh list** after granting access. Browser documents are filed separately from documents imported directly on the PC.
 
+## Review a request from another app
+
+On the processing PC, allow the sending app to send a PDF, check progress, stop its own task and receive the bilingual file. Match the short number in both apps, preview the source and select the languages. Review the current model before approving. Cloud models receive document text and may incur charges.
+
+This workflow accepts PDFs with selectable text. Both the upload and the bilingual file must fit within 32 MiB each. Use the regular translation form for scanned pages. If the sender restarts, it can check the original request. Closing the processing app can interrupt the work. Reopening it does not start another translation. Stopping preserves prior usage and files already delivered.
+
 ## Files and privacy
 
 Imported files and completed PDFs stay in the workspace on the processing PC. On Windows the directory is `%APPDATA%/PDFMathTranslate Workspace/`. On macOS it is `~/Library/Application Support/PDFMathTranslate Workspace/`. The development registration and a local installation have separate workspace references. Export a PDF to keep a copy outside the workspace.

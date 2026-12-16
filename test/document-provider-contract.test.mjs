@@ -136,3 +136,17 @@ test('OCR is checked only for an OCR request and cancellation stops the submitte
   await assert.rejects(session.answer({...page, operation:'page.layout'}), {name:'AbortError'});
   assert.deepEqual(canceled, ['layout-job']);
 });
+
+test('browser list-only grants cannot upload, start, cancel or read a document', async () => {
+  const { webDocumentAccess } = await import('../src/translation-requirements.ts');
+  const list = ['document.list'];
+  const upload = [...list, 'document.import', 'document.append'];
+  assert.deepEqual(webDocumentAccess(list), { translate: false, precise: false, cancel: false, download: false });
+  assert.equal(webDocumentAccess([...list, 'document.translate']).translate, false);
+  assert.deepEqual(webDocumentAccess([...upload, 'document.translate', 'document.read']), {
+    translate: true, precise: false, cancel: false, download: true,
+  });
+  assert.deepEqual(webDocumentAccess([...upload, 'document.translate-precise', 'document.cancel']), {
+    translate: false, precise: true, cancel: true, download: false,
+  });
+});

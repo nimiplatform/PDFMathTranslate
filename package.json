@@ -44,7 +44,7 @@
     "sync": "nimi-app sync",
     "check": "nimi-app check",
     "test": "nimi-app test",
-    "test:app": "node --test test/document-provider-contract.test.mjs && node scripts/test-python.mjs",
+    "test:app": "pnpm run build:electron && node --test test/*.test.mjs && node scripts/test-python.mjs",
     "app:build": "nimi-app build",
     "pack": "nimi-app pack",
     "typecheck": "tsc --noEmit",

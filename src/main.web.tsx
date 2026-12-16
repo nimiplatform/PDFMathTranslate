@@ -1,4 +1,5 @@
 import type { NimiAppScope } from '@nimiplatform/app-shell';
+import { webDocumentAccess } from './translation-requirements.js';
 import { mountDocuments } from './mount.js';
 
 const targets = new WeakMap<NimiAppScope, { targetRef: string; permittedOperations: readonly string[] }>();
@@ -37,10 +38,10 @@ async function invoke(scope: NimiAppScope, operation: string, payload: Record<st
     result = await api.getCall({ callId: result.callId });
   }
   scope.signal.throwIfAborted();
-  if (result.status !== 'completed') throw new Error(result.errorCode || result.status);
+  if (result.status !== 'completed' || result.errorCode || !result.resultJson) throw new Error(result.errorCode || result.status);
   const data = JSON.parse(result.resultJson);
   return operation === 'document.list'
-    ? { ...data, preciseAllowed: target.permittedOperations.includes('document.translate-precise') }
+    ? { ...data, access: webDocumentAccess(target.permittedOperations) }
     : data;
 }
 

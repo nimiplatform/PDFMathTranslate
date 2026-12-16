@@ -26,19 +26,55 @@ export const operations = [
 ];
 
 export async function serveDocuments(integration: NimiLocalAppIntegrationClient, signal: AbortSignal, workspace: Workspace) {
-  const { targetRef } = await integration.registerProvider({ integrationId, displayName: 'PDFMathTranslate on this PC',
-    skill: 'Upload a scientific document, translate selected pages and retrieve translated or bilingual PDFs. Each caller can access its own documents.', operations });
+  const register = (documents: typeof operations) => integration.registerProvider({
+    integrationId, displayName: 'PDFMathTranslate on this PC',
+    skill: 'Upload a scientific document, translate selected pages and retrieve translated or bilingual PDFs. Each caller can access its own documents. For a text PDF, submit once with a unique request ID. Review and approve inside this app. Check status, stop or collect by that ID.',
+    operations: [...documents, ...workspace.requests.operations],
+  });
+  const { targetRef } = await register(operations).catch((error: unknown) => {
+    // An earlier development build registered all three modes on document.translate.
+    // Runtime pins schemas byte for byte. Keep that registration and its existing
+    // tasks reachable, while enforcing the separate precise grant below.
+    const reason = (error as { reasonMetadata?: { integration_reason?: string } })?.reasonMetadata?.integration_reason;
+    if (reason !== 'INTEGRATION_PROVIDER_CONTRACT_CHANGED' || signal.aborted) throw error;
+    return register(operations.map(operation => operation.name !== 'document.translate' ? operation : {
+      ...operation,
+      description: 'Translate using fast or ultrafast mode. Precise typesetting requires document.translate-precise.',
+      inputSchemaJson: JSON.stringify(obj({id,options:settings(['fast','ultrafast','precise'])},['id','options'])),
+    }));
+  });
   try {
     while (!signal.aborted) {
       const { calls } = await integration.pollProvider({ waitMs: 25000 });
       for (const call of calls) {
         if (signal.aborted) return;
+        let replied = false;
+        const complete: typeof integration.completeProvider = reply => {
+          signal.throwIfAborted();
+          replied = true;
+          return integration.completeProvider(reply);
+        };
         try {
           if (!call.consumerRef) throw new Error('Missing document owner');
-          const result = await workspace(call.consumerRef, call.operation, JSON.parse(call.inputJson));
-          if (!signal.aborted) await integration.completeProvider({ callId: call.callId, resultJson: JSON.stringify(result), errorCode: '' });
+          if (workspace.requests.operations.some(op => op.name === call.operation)) {
+            await workspace.requests.handle(call, complete);
+          } else {
+            if (!operations.some(op => op.name === call.operation)) throw Error('Unknown operation');
+            const input = JSON.parse(call.inputJson);
+            if ((call.operation === 'document.translate' && input.options?.mode === 'precise') ||
+                (call.operation === 'document.translate-precise' && input.options?.mode !== 'precise')) {
+              throw Error('Use the operation granted for this translation mode.');
+            }
+            const result = await workspace.document(call.consumerRef, call.operation, input);
+            await complete({ callId: call.callId, resultJson: JSON.stringify(result), errorCode: '' });
+          }
         } catch {
-          if (!signal.aborted) await integration.completeProvider({ callId: call.callId, resultJson: '', errorCode: 'DOCUMENT_OPERATION_FAILED' });
+          // A lost completion can mean the asset is already committed. Never reply twice.
+          if (!signal.aborted && !replied) {
+            await complete({ callId: call.callId, resultJson: '', errorCode: 'DOCUMENT_OPERATION_FAILED' });
+          } else if (!signal.aborted) {
+            process.stderr.write('Document delivery unconfirmed. Check the original request.\n');
+          }
         }
       }
     }

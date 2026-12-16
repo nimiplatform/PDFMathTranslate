@@ -3,6 +3,16 @@ import type { NimiAppScope, NimiShellElement } from '@nimiplatform/app-shell';
 const text = { slotId: 'main', contract: 'text.generate' } as const;
 const layout = { slotId: 'layout', contract: 'document.layout' } as const;
 
+export function webDocumentAccess(grants: readonly string[]) {
+  const canUpload = grants.includes('document.import') && grants.includes('document.append');
+  return {
+    translate: canUpload && grants.includes('document.translate'),
+    precise: canUpload && grants.includes('document.translate-precise'),
+    cancel: grants.includes('document.cancel'),
+    download: grants.includes('document.read'),
+  };
+}
+
 export async function missingTranslationModel(
   scope: NimiAppScope,
   mode: 'ultrafast' | 'fast' | 'precise',

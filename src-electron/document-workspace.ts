@@ -6,6 +6,7 @@ import { asNimiError } from '@nimiplatform/sdk';
 import type { NimiElectronAppBusinessServices } from '@nimiplatform/kit/shell/electron/main';
 import { importPdfLink } from './import-pdf-link.js';
 import { readOptions } from './document-options.js';
+import { translationTasks } from './translation-tasks.js';
 import { DocumentModelError, translateDocument } from './translate-document.js';
 
 const CHUNK = 96 * 1024;
@@ -30,7 +31,7 @@ export async function openWorkspace(services: NimiElectronAppBusinessServices, s
   dataRoot: string, projectRoot: string, packaged: boolean,
   running: Map<string, RunningDocument>, busy: Set<string>) {
   let ref = await services.storage.readJson('documents/workspace.json').then(r => r.value).catch(error => {
-    if (['not-found','NOT_FOUND'].includes(asNimiError(error).reasonCode)) return null;
+    if (['not-found','NOT_FOUND','APP_STORAGE_ENTRY_NOT_FOUND'].includes(asNimiError(error).reasonCode)) return null;
     throw error;
   });
   signal.throwIfAborted();
@@ -45,7 +46,8 @@ export async function openWorkspace(services: NimiElectronAppBusinessServices, s
   const stop = () => { for (const entry of running.values()) entry.controller.abort(); };
   signal.addEventListener('abort', stop, { once: true });
 
-  return async (owner: string, operation: string, input: Record<string, unknown>) => {
+  const requests = translationTasks(services, signal, root, projectRoot, packaged, running, busy);
+  const document = async (owner: string, operation: string, input: Record<string, unknown>) => {
     signal.throwIfAborted();
     const folder = path.join(root, createHash('sha256').update(owner).digest('hex'));
     await mkdir(folder, { recursive: true, mode: 0o700 });
@@ -166,5 +168,6 @@ export async function openWorkspace(services: NimiElectronAppBusinessServices, s
       throw new Error('Unknown document operation');
     } finally { busy.delete(dir); }
   };
+  return { document, requests };
 }
 export type Workspace = Awaited<ReturnType<typeof openWorkspace>>;

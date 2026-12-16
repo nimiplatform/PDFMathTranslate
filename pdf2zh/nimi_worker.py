@@ -13,7 +13,7 @@ from string import Template
 from threading import Lock
 
 from PIL import Image
-from pymupdf import Rect
+from pymupdf import Document, Rect
 
 
 class HostCalls:
@@ -113,6 +113,21 @@ class NimiLayout:
         return words
 
 
+def require_text_pdf(source):
+    """External requests have no permission to launch layout or OCR models."""
+    with Document(source) as document:
+        if document.needs_pass or not len(document):
+            raise ValueError("Select an unlocked text PDF.")
+        text = False
+        for page in document:
+            if page.get_text().strip():
+                text = True
+            elif page.get_image_info():
+                raise ValueError("Image-only page. Use the desktop OCR workflow.")
+        if not text:
+            raise ValueError("The PDF contains no selectable text.")
+
+
 def run(request, calls):
     from pdf2zh.converter_docx import convert_to_pdf, is_convertible
     from pdf2zh.high_level import translate_stream
@@ -187,6 +202,8 @@ def main():
         request = json.loads(sys.stdin.readline())
         calls = HostCalls(wire, sys.stdin)
         mode = request["options"]["mode"]
+        if request.get("requireText"):
+            require_text_pdf(request["source"])
         if mode == "precise":
             from pdf2zh.nimi_precise import run_precise
 

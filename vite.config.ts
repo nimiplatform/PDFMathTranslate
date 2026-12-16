@@ -13,7 +13,8 @@ export function rendererConfig(
   return defineConfig({
     base: './',
     cacheDir: path.resolve(appRoot, '.vite', carrier),
-    optimizeDeps: { entries: ['index.html'] },
+    // The dependency scan runs before the Web entry transform.
+    optimizeDeps: { entries: [carrier === 'web' ? 'src/main.web.tsx' : 'src/main.tsx'] },
     plugins: [
       nimiAppVitePlugin({
         root: appRoot,

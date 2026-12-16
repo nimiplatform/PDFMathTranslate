@@ -59,7 +59,7 @@ if (process.platform === 'win32') {
   app.setAppUserModelId(IS_PRODUCTION_BUNDLE ? NATIVE_BUNDLE_IDENTIFIER : `ai.nimi.dev.apps.${APP_ID}`);
 }
 const chromeHost = createNimiElectronAppChromeHost({
-  metadata: { name: "PDFMathTranslate", version: "1.9.12" },
+  metadata: { name: "PDFMathTranslate", version: app.getVersion() },
   titleBarStyle: 'native',
   allowedRendererUrls, app,
   menu: { buildFromTemplate: template => Menu.buildFromTemplate(template as Electron.MenuItemConstructorOptions[]), setApplicationMenu: menu => Menu.setApplicationMenu(menu as Electron.Menu | null) },
@@ -75,9 +75,15 @@ void app.whenReady().then(async () => {
     allowedRendererUrls,
     assetMediaPlatform: { protocol, webRequest: session.defaultSession.webRequest, webContents },
     ipcMain,
-    appCommandHandlers: Object.fromEntries([...operations, { name: 'document.export' }, { name: 'document.import-link' }].map(({ name }) => [name, async ({ payload }) => {
+    appCommandHandlers: Object.fromEntries([
+      ...operations.map(({name}) => name), 'document.export', 'document.import-link',
+      'requests.list', 'requests.preview', 'requests.approve', 'requests.stop',
+    ].map(name => [name, async ({ payload }) => {
       if (!workspace) throw new Error('Connect to Nimi Home before opening documents');
-      return (await workspace)('desktop', name, payload);
+      const active = await workspace;
+      return name.startsWith('requests.')
+        ? active.requests.desktop(name, payload)
+        : active.document('desktop', name, payload);
     }])),
     onSessionReady: services => {
       if (quitting) return;

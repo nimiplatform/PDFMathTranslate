@@ -40,13 +40,27 @@ async function captureModel(services: Services, slotId: Slot) {
     } : {}),
   };
   const identity = createHash('sha256').update(JSON.stringify([snapshot.revision, current.localLoadoutRevision, current.resource])).digest('hex');
-  return { identity, selection };
+  return { identity, selection, resource: current.resource };
+}
+
+// Only the display label and the opaque identity cross the approval UI boundary.
+export async function translationSelection(services: Services) {
+  const { identity, resource } = await captureModel(services, 'main');
+  const local = resource.oneofKind === 'local';
+  const label = resource.oneofKind === 'cloud' ? resource.cloud.target.target.provider + '/' + resource.cloud.target.target.modelId
+    : resource.oneofKind === 'local' ? resource.local.label
+    : resource.oneofKind === 'external' ? resource.external.target.displayName : '';
+  return { identity, label, local };
 }
 
 // Capture each capability on first use. Every subsequent page must use the
 // same selection, while in-flight jobs are always observed by their own ID.
-export async function createTranslationSession(services: Services, signal: AbortSignal) {
+export async function createTranslationSession(services: Services, signal: AbortSignal, approvedIdentity?: string) {
+  signal.throwIfAborted();
   const text = await captureModel(services, 'main');
+  if (approvedIdentity !== undefined && text.identity !== approvedIdentity) {
+    throw new DocumentModelError('main', 'Model changed since approval. Review the request again.');
+  }
   const selections = new Map<Slot, NimiAppAIConfigSelection>([['main', text.selection]]);
   return {
     cacheIdentity: text.identity,
@@ -128,13 +142,14 @@ async function answer(services: Services, signal: AbortSignal, request: Record<s
 }
 
 export async function translateDocument(services: Services, signal: AbortSignal, source: string,
-  output: string, options: DocumentOptions, workspace: string, root: string, packaged: boolean) {
+  output: string, options: DocumentOptions, workspace: string, root: string, packaged: boolean,
+  request?: { approvedIdentity: string; onParagraph: () => Promise<void> }) {
   const windows = process.platform === 'win32';
   const executable = packaged
     ? path.join(process.resourcesPath, options.mode === 'precise' ? 'pdfmath-precise' : 'pdfmath-worker', (options.mode === 'precise' ? 'pdfmath-precise' : 'pdfmath-worker') + (windows ? '.exe' : ''))
     : path.join(root, '.nimi/local', options.mode === 'precise' ? 'precise-python' : 'python', windows ? 'Scripts/python.exe' : 'bin/python');
   await access(executable);
-  const session = await createTranslationSession(services, signal);
+  const session = await createTranslationSession(services, signal, request?.approvedIdentity);
   const cacheIdentity = options.ignoreCache ? undefined : session.cacheIdentity;
   signal.throwIfAborted();
   const child = spawn(executable, packaged ? [] : ['-m', 'pdf2zh.nimi_worker'], {
@@ -163,19 +178,22 @@ export async function translateDocument(services: Services, signal: AbortSignal,
       : ['ja','ko','zh-tw','zh-hant'].includes(options.targetLanguage) ? undefined : 'GoNotoKurrent-Regular.ttf';
     const fontPath = fontName ? path.join(fonts, fontName) : undefined;
     const suppliedFont = fontPath && await access(fontPath).then(() => fontPath, () => undefined);
-    child.stdin.write(JSON.stringify({ source, output, options, cacheIdentity, fontPath: suppliedFont }) + '\n');
+    child.stdin.write(JSON.stringify({ source, output, options, cacheIdentity, fontPath: suppliedFont, requireText: Boolean(request) }) + '\n');
     for await (const line of lines) {
       signal.throwIfAborted();
       const message = JSON.parse(line);
       if (message.completed === true) { completed = true; continue; }
       const result = await session.answer(message);
-      if (cacheIdentity && message.operation === 'paragraph.translate') await session.checkText();
+      if (message.operation === 'paragraph.translate') {
+        if (cacheIdentity || request) await session.checkText();
+        await request?.onParagraph();
+      }
       signal.throwIfAborted();
       child.stdin.write(JSON.stringify({ result }) + '\n');
     }
     const code = await exit;
     signal.throwIfAborted();
-    if (cacheIdentity) await session.checkText();
+    if (cacheIdentity || request) await session.checkText();
     if (code !== 0 || !completed || ioError) throw new Error(diagnostic.trim().split('\n').at(-1) || 'Document worker stopped without both PDFs');
   } finally {
     signal.removeEventListener('abort', stop);
