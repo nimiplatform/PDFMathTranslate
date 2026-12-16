@@ -1,4 +1,4 @@
-# PDFMathTranslate 1.9.13 for Nimi
+# PDFMathTranslate 1.9.14 for Nimi
 
 - Choose the model for the current translation mode from Nimi Center.
 - Check the selection after a change and keep accepted tasks linked to their original configuration.
