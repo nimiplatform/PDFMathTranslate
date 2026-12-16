@@ -2,7 +2,6 @@
 
 import subprocess
 import sys
-import venv
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
@@ -19,7 +18,9 @@ for name, requirements in (
     ("precise-python", ["-c", "scripts/precise-constraints.txt", "-e", str(submodule)]),
 ):
     target = root / ".nimi/local" / name
-    venv.EnvBuilder(with_pip=True).create(target)
+    # Use venv's platform defaults so macOS can link the managed interpreter
+    # to its original runtime libraries instead of copying the executable.
+    subprocess.run([sys.executable, "-m", "venv", str(target)], check=True)
     python = target / (
         "Scripts/python.exe" if sys.platform == "win32" else "bin/python"
     )
