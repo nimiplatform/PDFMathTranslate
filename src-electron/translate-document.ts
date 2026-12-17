@@ -55,9 +55,16 @@ export async function translationSelection(services: Services) {
 
 // Capture each capability on first use. Every subsequent page must use the
 // same selection, while in-flight jobs are always observed by their own ID.
-export async function createTranslationSession(services: Services, signal: AbortSignal, approvedIdentity?: string) {
+export async function createTranslationSession(services: Services, signal: AbortSignal, approvedIdentity?: string, localOnly = false) {
   signal.throwIfAborted();
-  const text = await captureModel(services, 'main');
+  const capture = async (slot: Slot) => {
+    const model = await captureModel(services, slot);
+    if (localOnly && model.resource.oneofKind !== 'local') {
+      throw new DocumentModelError(slot, 'Translation from another app requires a local model on the processing PC.');
+    }
+    return model;
+  };
+  const text = await capture('main');
   if (approvedIdentity !== undefined && text.identity !== approvedIdentity) {
     throw new DocumentModelError('main', 'Model changed since approval. Review the request again.');
   }
@@ -77,7 +84,7 @@ export async function createTranslationSession(services: Services, signal: Abort
       if (!slotId) throw new Error('Unknown document worker operation');
       let selection = selections.get(slotId);
       if (!selection) {
-        selection = (await captureModel(services, slotId)).selection;
+        selection = (await capture(slotId)).selection;
         selections.set(slotId, selection);
       }
       signal.throwIfAborted();
@@ -143,13 +150,13 @@ async function answer(services: Services, signal: AbortSignal, request: Record<s
 
 export async function translateDocument(services: Services, signal: AbortSignal, source: string,
   output: string, options: DocumentOptions, workspace: string, root: string, packaged: boolean,
-  request?: { approvedIdentity: string; onParagraph: () => Promise<void> }) {
+  request?: { approvedIdentity: string; onParagraph?: () => Promise<void> }) {
   const windows = process.platform === 'win32';
   const executable = packaged
     ? path.join(process.resourcesPath, options.mode === 'precise' ? 'pdfmath-precise' : 'pdfmath-worker', (options.mode === 'precise' ? 'pdfmath-precise' : 'pdfmath-worker') + (windows ? '.exe' : ''))
     : path.join(root, '.nimi/local', options.mode === 'precise' ? 'precise-python' : 'python', windows ? 'Scripts/python.exe' : 'bin/python');
   await access(executable);
-  const session = await createTranslationSession(services, signal, request?.approvedIdentity);
+  const session = await createTranslationSession(services, signal, request?.approvedIdentity, !!request);
   const cacheIdentity = options.ignoreCache ? undefined : session.cacheIdentity;
   signal.throwIfAborted();
   const child = spawn(executable, packaged ? [] : ['-m', 'pdf2zh.nimi_worker'], {
@@ -178,7 +185,7 @@ export async function translateDocument(services: Services, signal: AbortSignal,
       : ['ja','ko','zh-tw','zh-hant'].includes(options.targetLanguage) ? undefined : 'GoNotoKurrent-Regular.ttf';
     const fontPath = fontName ? path.join(fonts, fontName) : undefined;
     const suppliedFont = fontPath && await access(fontPath).then(() => fontPath, () => undefined);
-    child.stdin.write(JSON.stringify({ source, output, options, cacheIdentity, fontPath: suppliedFont, requireText: Boolean(request) }) + '\n');
+    child.stdin.write(JSON.stringify({ source, output, options, cacheIdentity, fontPath: suppliedFont, requireText: !!request?.onParagraph }) + '\n');
     for await (const line of lines) {
       signal.throwIfAborted();
       const message = JSON.parse(line);
@@ -186,7 +193,7 @@ export async function translateDocument(services: Services, signal: AbortSignal,
       const result = await session.answer(message);
       if (message.operation === 'paragraph.translate') {
         if (cacheIdentity || request) await session.checkText();
-        await request?.onParagraph();
+        await request?.onParagraph?.();
       }
       signal.throwIfAborted();
       child.stdin.write(JSON.stringify({ result }) + '\n');

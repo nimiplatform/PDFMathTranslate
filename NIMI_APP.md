@@ -14,7 +14,7 @@ Keep PDFMathTranslate open on the PC that processes your papers. Sign in with th
 
 ## Review a request from another app
 
-On the processing PC, allow the sending app to send a PDF, check progress, stop its own task and receive the bilingual file. Match the short number in both apps, preview the source and select the languages. Review the current model before approving. Cloud models receive document text and may incur charges.
+On the processing PC, allow the sending app to send a PDF, check progress and receive the bilingual file. Stop the task in PDFMathTranslate on the processing PC. Check the sender and request number, preview the source and select the languages before approving. Translations requested from other apps or the browser require local models on the processing PC. To use a cloud model, open the document directly on the PC and review the model there.
 
 This workflow accepts PDFs with selectable text. Both the upload and the bilingual file must fit within 32 MiB each. Use the regular translation form for scanned pages. If the sender restarts, it can check the original request. Closing the processing app can interrupt the work. Reopening it does not start another translation. Stopping preserves prior usage and files already delivered.
 

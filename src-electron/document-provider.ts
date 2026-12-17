@@ -26,22 +26,10 @@ export const operations = [
 ];
 
 export async function serveDocuments(integration: NimiLocalAppIntegrationClient, signal: AbortSignal, workspace: Workspace) {
-  const register = (documents: typeof operations) => integration.registerProvider({
+  const { targetRef } = await integration.registerProvider({
     integrationId, displayName: 'PDFMathTranslate on this PC',
-    skill: 'Upload a scientific document, translate selected pages and retrieve translated or bilingual PDFs. Each caller can access its own documents. For a text PDF, submit once with a unique request ID. Review and approve inside this app. Check status, stop or collect by that ID.',
-    operations: [...documents, ...workspace.requests.operations],
-  });
-  const { targetRef } = await register(operations).catch((error: unknown) => {
-    // An earlier development build registered all three modes on document.translate.
-    // Runtime pins schemas byte for byte. Keep that registration and its existing
-    // tasks reachable, while enforcing the separate precise grant below.
-    const reason = (error as { reasonMetadata?: { integration_reason?: string } })?.reasonMetadata?.integration_reason;
-    if (reason !== 'INTEGRATION_PROVIDER_CONTRACT_CHANGED' || signal.aborted) throw error;
-    return register(operations.map(operation => operation.name !== 'document.translate' ? operation : {
-      ...operation,
-      description: 'Translate using fast or ultrafast mode. Precise typesetting requires document.translate-precise.',
-      inputSchemaJson: JSON.stringify(obj({id,options:settings(['fast','ultrafast','precise'])},['id','options'])),
-    }));
+    skill: 'Send a text PDF with {}. The recipient selects a local model and confirms processing in PDFMathTranslate. Keep the returned requestId for status and bilingual download. Stop in PDFMathTranslate. Document library actions use separate permissions.',
+    operations: [...operations, ...workspace.requests.operations],
   });
   try {
     while (!signal.aborted) {
@@ -52,7 +40,10 @@ export async function serveDocuments(integration: NimiLocalAppIntegrationClient,
         const complete: typeof integration.completeProvider = reply => {
           signal.throwIfAborted();
           replied = true;
-          return integration.completeProvider(reply);
+          return integration.completeProvider(reply).then(response => {
+            if (reply.receiveInputs && response.accepted) replied = false;
+            return response;
+          });
         };
         try {
           if (!call.consumerRef) throw new Error('Missing document owner');
@@ -71,7 +62,7 @@ export async function serveDocuments(integration: NimiLocalAppIntegrationClient,
         } catch {
           // A lost completion can mean the asset is already committed. Never reply twice.
           if (!signal.aborted && !replied) {
-            await complete({ callId: call.callId, resultJson: '', errorCode: 'DOCUMENT_OPERATION_FAILED' });
+            await complete({ callId: call.callId, resultJson: '', errorCode: 'DOCUMENT_OPERATION_FAILED' }).catch(() => { signal.throwIfAborted(); });
           } else if (!signal.aborted) {
             process.stderr.write('Document delivery unconfirmed. Check the original request.\n');
           }

@@ -7,7 +7,7 @@ import type { NimiElectronAppBusinessServices } from '@nimiplatform/kit/shell/el
 import { importPdfLink } from './import-pdf-link.js';
 import { readOptions } from './document-options.js';
 import { translationTasks } from './translation-tasks.js';
-import { DocumentModelError, translateDocument } from './translate-document.js';
+import { DocumentModelError, translateDocument, translationSelection } from './translate-document.js';
 
 const CHUNK = 96 * 1024;
 const MAX_BYTES = 256 * 1024 * 1024;
@@ -120,6 +120,8 @@ export async function openWorkspace(services: NimiElectronAppBusinessServices, s
       if (operation === 'document.translate' || operation === 'document.translate-precise') {
         if (running.has(dir) || doc.state === 'completed' || (await stat(source)).size !== doc.size) throw new Error('Document is incomplete or already translated');
         const options = readOptions(input.options), controller = new AbortController();
+        const remote = owner === 'desktop' ? undefined : await translationSelection(services);
+        if (remote && !remote.local) throw new DocumentModelError('main', 'Select a local translation model on this PC.');
         const jobSignal = AbortSignal.any([controller.signal, signal]);
         const entry: RunningDocument = { controller };
         running.set(dir, entry);
@@ -127,7 +129,8 @@ export async function openWorkspace(services: NimiElectronAppBusinessServices, s
         catch (error) { running.delete(dir); throw error; }
         entry.done = (async () => {
           try {
-            await translateDocument(services, jobSignal, source, dir, options, root, projectRoot, packaged);
+            await translateDocument(services, jobSignal, source, dir, options, root, projectRoot, packaged,
+              remote && { approvedIdentity: remote.identity });
             jobSignal.throwIfAborted();
             await save(dir, { ...doc, state: 'completed', error: undefined, modelSlot: undefined });
           } catch (error) {

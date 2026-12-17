@@ -20,6 +20,7 @@ type Phase =
   | 'interrupted'
   | 'missing';
 type RecordData = {
+  sender?: string;
   requestId: string;
   name: string;
   size: number;
@@ -32,7 +33,6 @@ type RecordData = {
   languages?: string;
 };
 
-const prefix = 'documents.translation.v1.';
 const requestId = { type: 'string', minLength: 36, maxLength: 36 };
 const object = (properties: object) =>
   JSON.stringify({
@@ -57,49 +57,41 @@ const outputSchemaJson = object({
   progress: { type: 'integer', minimum: 0 },
   summary: { type: 'string' },
 });
-const taskOp = (
-  action: string,
-  displayName: string,
-  description: string,
-  assetTransfer?: 'to-consumer' | 'to-provider',
-) => ({
-  name: prefix + action,
-  displayName,
-  description,
-  outputSchemaJson,
-  inputSchemaJson: object(
-    action === 'submit'
-      ? {
-          requestId,
-          name: { type: 'string', maxLength: 240 },
-          inputType: { type: 'string', const: 'application/pdf' },
-        }
-      : { requestId },
-  ),
-  effect: action === 'status' ? 'read' : 'write',
-  supportsCancel: false,
-  retryPolicy: 'none',
-  ...(assetTransfer && { assetTransfer }),
-});
+const submit = 'document.requestTranslation';
+const collect = 'document.bilingualResult';
+const baseOperation = { outputSchemaJson, supportsCancel: false, retryPolicy: 'none' };
 export const taskOperations = [
-  taskOp(
-    'submit',
-    'Send a PDF for translation',
-    'Text PDFs only. Translation requires separate approval of languages and model in this app.',
-    'to-provider',
-  ),
-  taskOp(
-    'status',
-    'Check translation status',
-    'Look up a previous request and its processed paragraph count.',
-  ),
-  taskOp('stop', 'Stop one translation', 'Stop only this request. Previous usage and saved files remain.'),
-  taskOp(
-    'collect',
-    'Receive the bilingual PDF',
-    'Copy the completed document back to the requesting app.',
-    'to-consumer',
-  ),
+  {
+    ...baseOperation,
+    name: submit,
+    displayName: 'Send a PDF for translation',
+    effect: 'write',
+    description:
+      'One text PDF. Optionally include a file name and unique UUID for recovery. The recipient must approve languages and a local model before processing.',
+    inputSchemaJson: JSON.stringify({
+      type: 'object',
+      properties: { requestId, name: { type: 'string', minLength: 1, maxLength: 240 } },
+      additionalProperties: false,
+    }),
+    files: { minInputs: 1, maxInputs: 1, inputMediaType: 'application/pdf', outputMediaType: '' },
+  },
+  {
+    ...baseOperation,
+    name: 'document.translationStatus',
+    displayName: 'Check translation status',
+    effect: 'read',
+    description: 'Read the processed paragraph count of a request from this app. No translation starts.',
+    inputSchemaJson: object({ requestId: { ...requestId, 'x-receipt-from': submit } }),
+  },
+  {
+    ...baseOperation,
+    name: collect,
+    displayName: 'Receive the bilingual PDF',
+    effect: 'write',
+    description: 'Copy the completed bilingual PDF for your original request.',
+    inputSchemaJson: object({ requestId: { ...requestId, 'x-receipt-from': submit } }),
+    files: { minInputs: 0, maxInputs: 0, inputMediaType: '', outputMediaType: 'application/pdf' },
+  },
 ];
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const hash = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
@@ -124,7 +116,7 @@ export function translationTasks(
   packaged: boolean,
   running: Map<string, RunningDocument>,
   busy: Set<string>,
-  translate = translateDocument,
+  translate = translateDocument
 ) {
   const base = path.join(root, 'requests');
   const assets = services.storage.assets;
@@ -152,8 +144,7 @@ export function translationTasks(
     return rec;
   }
 
-  // The asset is committed by Runtime at completion. A lost acknowledgement
-  // can be reconciled from that exact file without asking for another upload.
+  // A lost input acknowledgement can be reconciled from this exact managed file.
   async function receive(dir: string, rec: RecordData) {
     if (rec.phase !== 'receiving' || !rec.path) return rec;
     const relativePath = rec.path;
@@ -163,7 +154,7 @@ export function translationTasks(
     } catch (e) {
       if (
         ['APP_STORAGE_ENTRY_NOT_FOUND', 'APP_STORAGE_ASSET_NOT_FOUND', 'not-found', 'NOT_FOUND'].includes(
-          (e as { reasonCode?: string }).reasonCode ?? '',
+          (e as { reasonCode?: string }).reasonCode ?? ''
         )
       )
         return { ...rec, phase: 'missing' as const };
@@ -244,6 +235,7 @@ export function translationTasks(
       if (operation === 'requests.preview') return { base64: bytes.toString('base64') };
       if (operation !== 'requests.approve' || running.has(dir)) throw Error('Not allowed.');
       const model = await translationSelection(services);
+      if (!model.local) throw new DocumentModelError('main', 'Choose a local model for incoming translations.');
       if (input.identity !== model.identity) throw Error('Model changed. Review the request again.');
       const options = readOptions({
         sourceLanguage: input.source,
@@ -251,8 +243,7 @@ export function translationTasks(
         mode: 'ultrafast',
         threads: 1,
       });
-      if (options.sourceLanguage === options.targetLanguage)
-        throw Error('Choose a different target language.');
+      if (options.sourceLanguage === options.targetLanguage) throw Error('Choose a different target language.');
       const controller = new AbortController(),
         job = AbortSignal.any([signal, controller.signal]);
       const active: RecordData = {
@@ -302,8 +293,10 @@ export function translationTasks(
   }
 
   async function handle(call: Call, complete: Provider['completeProvider']) {
-    const { callId, consumerRef, offeredAsset, operation } = call;
-    const { requestId, name, inputType } = JSON.parse(call.inputJson);
+    const { callId, consumerRef, inputAssets, operation } = call;
+    const { requestId = operation === submit ? randomUUID() : undefined, name = 'Document.pdf' } = JSON.parse(
+      call.inputJson
+    );
     if (
       !consumerRef ||
       typeof requestId !== 'string' ||
@@ -312,20 +305,20 @@ export function translationTasks(
     )
       throw Error('Invalid request.');
     const dir = path.join(base, hash(JSON.stringify([consumerRef, requestId])));
-    const action = operation.slice(prefix.length);
     return locked(dir, async () => {
       let rec = await read(dir);
-      let temporary: string | undefined, asset: Reply['asset'];
+      let temporary: string | undefined, output: Reply['output'];
       if (rec?.phase === 'receiving') rec = await receive(dir, rec);
-      if (action === 'submit') {
+      if (operation === submit) {
+        const [offeredAsset] = inputAssets;
         if (
           typeof name !== 'string' ||
           !name ||
           name.length > 240 ||
           /[/\\\x00-\x1f]/.test(name) ||
           !offeredAsset ||
-          inputType !== 'application/pdf' ||
-          offeredAsset.mediaType !== inputType ||
+          inputAssets.length !== 1 ||
+          offeredAsset.mediaType !== 'application/pdf' ||
           offeredAsset.sizeBytes > max ||
           !offeredAsset.sizeBytes
         )
@@ -338,6 +331,7 @@ export function translationTasks(
           await mkdir(dir, { recursive: true, mode: 0o700 });
           rec = {
             requestId,
+            sender: rec?.sender ?? call.consumerDisplayName,
             name,
             size,
             sha256,
@@ -348,28 +342,33 @@ export function translationTasks(
           };
           await save(dir, rec);
         } else temporary = relativePath;
-        asset = { relativePath };
-      } else if (action === 'stop' && rec) await stop(dir, rec);
-      else if (action === 'collect') {
+        const receipt = await complete({
+          callId,
+          errorCode: '',
+          resultJson: '',
+          receiveInputs: { destinations: [relativePath] },
+        });
+        if (!receipt.accepted) return;
+        if (rec.phase === 'receiving') rec = await receive(dir, rec);
+      } else if (operation === collect) {
         if (rec?.phase !== 'completed') throw Error('No bilingual PDF.');
         const body = await readFile(path.join(dir, 'dual.pdf'));
         const relativePath = 'documents/outbox/' + randomUUID() + '.pdf',
           mediaType = 'application/pdf';
         const { sha256, sizeBytes } = await assets.write({ relativePath, body, mediaType, overwrite: false });
         temporary = relativePath;
-        asset = { relativePath, source: { sha256, sizeBytes, mediaType } };
+        output = { relativePath, source: { sha256, sizeBytes, mediaType } };
       }
       const phase = rec?.phase ?? 'missing';
       const result = { requestId, phase, progress: rec?.progress ?? 0, summary: details[phase] };
       signal.throwIfAborted();
       try {
-        const done = await complete({
+        await complete({
           callId,
           errorCode: '',
           resultJson: JSON.stringify(result),
-          ...(asset && { asset }),
+          ...(output && { output }),
         });
-        if (done.accepted && rec?.phase === 'receiving' && !signal.aborted) await receive(dir, rec);
       } finally {
         if (temporary && !signal.aborted) await assets.remove(temporary).catch(() => {});
       }

@@ -5,6 +5,7 @@ import type { DocumentCall } from './documents.js';
 type Inbox = {
   items: Array<{
     handle: string;
+    sender?: string;
     requestId: string;
     name: string;
     size: number;
@@ -114,6 +115,7 @@ export function Incoming({
     return (
       <article key={r.handle} className="card">
         <strong>{r.name}</strong> · {Math.ceil(r.size / 1024)} KiB · #{r.requestId.slice(-8)}
+        <p>{t('Requested by', '请求方')} · <bdi>{r.sender || t('Unknown. Verify the request number before approving.', '来源未知，请先核对请求编号。')}</bdi></p>
         <p>
           {labels[r.phase]} {r.languages} · {r.progress} {t('new paragraph responses', '段新译文')}
         </p>
@@ -169,8 +171,8 @@ export function Incoming({
                   {list.model.local
                     ? t('Local processing', '本机处理')
                     : t(
-                        'Document text will be sent to the configured service. Charges may apply.',
-                        '文档文字会发送给当前服务，可能产生费用。',
+                        'Incoming translations require a local model. Switch models to continue.',
+                        '外部请求仅支持本机模型，请切换后再确认。',
                       )}
                 </>
               ) : (
@@ -186,7 +188,7 @@ export function Incoming({
             </button>{' '}
             <button
               className="primary"
-              disabled={busy || !list.model || source === target}
+              disabled={busy || !list.model?.local || source === target}
               onClick={() => void act(r.handle, 'approve')}
             >
               {t('Approve and translate', '确认并翻译')}

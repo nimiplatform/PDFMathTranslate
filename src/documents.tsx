@@ -366,6 +366,7 @@ export function Documents({
             {t('Translate again without cached paragraphs', '重新翻译，不读取段落缓存')}
           </label>
         </details>
+        {!native && <p>{t('Browser translations require local models on the processing PC.', '浏览器发起的翻译仅使用处理电脑上的本机模型。')}</p>}
         {!native && access && !canTranslate && (
           <p role="status">{t(
             'In Nimi Home, allow document creation, upload and the selected translation mode, then refresh the list.',
