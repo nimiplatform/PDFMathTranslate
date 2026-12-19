@@ -4,7 +4,7 @@ onlyBuiltDependencies:
   - esbuild
   - protobufjs
 overrides:
-  '@nimiplatform/sdk': 'file:.nimi/local/nimiplatform-sdk-0.26.2.tgz'
-  '@nimiplatform/kit': 'file:.nimi/local/nimiplatform-kit-0.26.2.tgz'
-  '@nimiplatform/app-shell': 'file:.nimi/local/nimiplatform-app-shell-0.26.2.tgz'
-  '@nimiplatform/kit-protected-local-darwin-arm64': 'file:.nimi/local/nimiplatform-kit-protected-local-darwin-arm64-0.26.2.tgz'
+  '@nimiplatform/sdk': 'file:../../../nimi/.local/tarballs/nimiplatform-sdk-0.26.0.tgz'
+  '@nimiplatform/kit': 'file:../../../nimi/.local/tarballs/nimiplatform-kit-0.26.0.tgz'
+  '@nimiplatform/app-shell': 'file:../../../nimi/.local/tarballs/nimiplatform-app-shell-0.26.0.tgz'
+  '@nimiplatform/app-tools': 'file:../../../nimi/.local/tarballs/nimiplatform-app-tools-0.17.0.tgz'
