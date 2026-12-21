@@ -143,13 +143,14 @@ try {
     appVersion: RESOURCE_VERSION,
     buildVersion: RESOURCE_VERSION,
     electronVersion: electronPackage.version,
+    download: { checksums: requireFromApp('electron/checksums.json') },
     out: outputRoot,
     tmpdir: packagerTempRoot,
     overwrite: false,
     // Native add-ons and their shared libraries must remain accessible to the OS loader.
     // asar matches absolute paths with matchBase; a slash-free pattern matches file names,
     // because '**' does not cross the dot directories of this staging or the App's path.
-    asar: { unpack: '**/*.{node,dylib,dll}' },
+    asar: { unpack: '*.{node,dylib,dll}' },
     extraResource: [
       ...bundleWorkers(stagingRoot),
       ...(MACOS_BUILD ? [path.join(stagingRoot, 'nimi-native')] : []),

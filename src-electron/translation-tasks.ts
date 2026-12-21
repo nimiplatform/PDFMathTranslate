@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { locks } from 'node:worker_threads';
 import type { NimiElectronAppBusinessServices } from '@nimiplatform/kit/shell/electron/main';
 import { DocumentModelError, translateDocument, translationSelection } from './translate-document.js';
 import type { RunningDocument } from './document-workspace.js';
@@ -59,7 +60,7 @@ const outputSchemaJson = object({
 });
 const submit = 'document.requestTranslation';
 const collect = 'document.bilingualResult';
-const baseOperation = { outputSchemaJson, supportsCancel: false, retryPolicy: 'none' };
+const baseOperation = { outputSchemaJson, supportsCancel: false, retryPolicy: 'none' } as const;
 export const taskOperations = [
   {
     ...baseOperation,
@@ -100,9 +101,11 @@ const isPdf = (bytes: Buffer) => bytes.subarray(0, 5).toString() === '%PDF-';
 
 async function save(dir: string, record: RecordData) {
   const temp = path.join(dir, randomUUID() + '.tmp');
+  const file = path.join(dir, 'request.json');
   try {
     await writeFile(temp, JSON.stringify(record), { flag: 'wx', mode: 0o600 });
-    await rename(temp, path.join(dir, 'request.json'));
+    // Windows cannot replace a checkpoint while a status reader has it open.
+    await locks.request(file, () => rename(temp, file));
   } finally {
     await rm(temp, { force: true });
   }
@@ -131,9 +134,10 @@ export function translationTasks(
     }
   }
   async function read(dir: string) {
+    const file = path.join(dir, 'request.json');
     let rec: RecordData;
     try {
-      rec = JSON.parse(await readFile(path.join(dir, 'request.json'), 'utf8'));
+      rec = JSON.parse(await locks.request(file, () => readFile(file, 'utf8')));
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return;
       throw e;

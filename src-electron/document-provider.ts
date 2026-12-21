@@ -9,7 +9,7 @@ const responseId = obj({ id }, ['id']);
 const op = (name: string, description: string, input: object, output: object, effect: 'read'|'write') => ({
   name, displayName: description, description, inputSchemaJson: JSON.stringify(input), outputSchemaJson: JSON.stringify(output),
   effect, supportsCancel: false, retryPolicy: 'none',
-});
+} as const);
 const settings = (modes: string[]) => obj({
   sourceLanguage: {type:'string'}, targetLanguage:{type:'string'}, mode:{type:'string',enum:modes},
   pages:{type:'array',items:offset}, threads:{type:'integer',minimum:1,maximum:32}, prompt:{type:'string'}, formulaFont:{type:'string'},
