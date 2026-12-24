@@ -1,3 +1,9 @@
+> **Independent Nimi adaptation** of [PDFMathTranslate/PDFMathTranslate](https://github.com/PDFMathTranslate/PDFMathTranslate)
+>
+> Nimi maintains this unofficial fork. No upstream endorsement is implied. [Report issues with this version to Nimi](https://github.com/nimiplatform/nimi/issues).
+>
+> Upstream maintainers are welcome to take over the integration. We honor requests to remove it even when the license allows continued use. [Adaptation policy](https://github.com/nimiplatform/nimi/blob/main/OPEN_SOURCE_ADAPTATIONS.md) · [ecosystem@nimi.ai](mailto:ecosystem@nimi.ai)
+
 ## Nimi development
 
 This fork adapts PDFMathTranslate 1.9.12 from upstream commit `82d4659f0918ec86b624b45e1fb5ed16603b491f`. The precise kernel submodule is pinned to `61a6b68ccecf277bb02eb783c5f0ae4e4ce72b9f`.
