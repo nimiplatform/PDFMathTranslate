@@ -1,3 +1,7 @@
+# PDFMathTranslate 1.9.15 for Nimi
+
+- Publish dual-platform macOS and Windows desktop release.
+
 # PDFMathTranslate 1.9.14 for Nimi
 
 - Choose the model for the current translation mode from Nimi Center.
