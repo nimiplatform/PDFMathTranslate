@@ -18,7 +18,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@nimiplatform/app-tools": "^0.18.1",
+    "@nimiplatform/app-tools": "^0.18.4",
     "@nimiplatform/nimi-coding": "0.7.1",
     "@electron/packager": "^20.3.0",
     "@tailwindcss/vite": "^4.3.5",
